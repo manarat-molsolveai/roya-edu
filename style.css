@@ -70,3 +70,9 @@ details{background:#fff;border:1px solid var(--bd);border-radius:14px;padding:12
 }
 @media(max-width:480px){footer .fg{grid-template-columns:1fr}.search .btn{padding:10px 14px}.h2 h2{font-size:22px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+.skip{position:absolute;inset-inline-start:-999px}.skip:focus{inset-inline-start:8px;top:8px;background:#fff;padding:8px;z-index:99}
+.toast{position:fixed;bottom:20px;inset-inline:16px;max-width:420px;margin:auto;background:#1E293B;color:#fff;padding:12px 16px;border-radius:12px;opacity:0;pointer-events:none;transition:.2s;z-index:99}.toast.show{opacity:1}.toast.bad{background:var(--err)}
+.form{display:grid;gap:12px;max-width:520px}.form label{display:grid;gap:4px;font-weight:500}.narrow{max-width:560px}
+.btn.ghost{background:#fff;color:var(--teal);border:1px solid var(--teal)}.cover.big{min-height:300px;border-radius:16px}.price s{color:var(--muted);font-size:.8em}.price.big{font-size:26px}
+select,input[type=password],input[type=file]{font:inherit;padding:10px;border:1px solid var(--bd);border-radius:10px;background:#fff;width:100%}
+:focus-visible{outline:3px solid var(--indigo);outline-offset:2px}pre{background:#fff;border:1px solid var(--bd);padding:12px;border-radius:10px;overflow:auto}
