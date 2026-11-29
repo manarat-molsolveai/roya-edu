@@ -1,138 +1,248 @@
 (function(){
-const D=window.ROYA_DATA,S=D.settings,$=s=>document.querySelector(s);
+const CFG=window.ROYA_CONFIG;
+const sb=supabase.createClient(CFG.url,CFG.key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+const $=s=>document.querySelector(s);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const ls={get(k){try{return JSON.parse(localStorage.getItem(k))||[]}catch(e){return[]}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
-const grade=s=>D.grades.find(g=>g.slug===s),subj=s=>D.subjects.find(g=>g.slug===s),cat=s=>D.categories.find(c=>c.slug===s);
-const sellable=p=>p.status==="published"&&p.price!=null;
-const money=n=>n.toLocaleString("ar-SA")+" "+S.currency;
-const normal=t=>String(t||"").toLowerCase().replace(/[\u064B-\u0652\u0640]/g,"").replace(/[أإآ]/g,"ا").replace(/ى/g,"ي").replace(/ة/g,"ه");
-const visible=p=>p.status!=="draft"&&p.status!=="archived";
-const NAV=[["#/","الرئيسية"],["#/teacher-files","ملفات المعلمين"],["#/presentations","العروض التقديمية"],["#/bundles","الباقات"],["#/new","جديدنا"],["#/best-sellers","الأكثر مبيعاً"]];
-function layout(inner,route){
- const cart=ls.get("cart").length,wl=ls.get("wish").length;
- return `<header class="top"><div class="wrap bar">
- <button class="ib burger" id="bg" aria-label="القائمة">${ico("menu")}</button>
- <a class="logo" href="#/"><img src="logo.svg" alt=""><span><b>ROYA EDU</b><small>${esc(S.brandAr)}</small></span></a>
- <nav class="main">${NAV.map(n=>`<a href="${n[0]}" class="${route===n[0]?'on':''}">${n[1]}</a>`).join("")}</nav><span class="sp"></span>
- <a class="ib" href="#/search" aria-label="بحث">${ico("search")}</a>
- <a class="ib" href="#/wishlist" aria-label="المفضلة">${ico("heart")}${wl?`<span class="n">${wl}</span>`:""}</a>
- <a class="ib" href="#/cart" aria-label="السلة">${ico("cart")}${cart?`<span class="n">${cart}</span>`:""}</a>
- <a class="btn sm" href="#/login">دخول</a></div>
- <div class="drawer" id="dr">${NAV.map(n=>`<a href="${n[0]}">${n[1]}</a>`).join("")}</div></header>
- <main>${inner}</main>
- <footer><div class="wrap"><div class="fg">
- <div><h4>ROYA EDU · رؤى التعليمية</h4><p>متجر عربي للملفات التربوية والعروض التقديمية للمعلمين والمعلمات في المرحلة الابتدائية.</p></div>
- <div><h4>الأقسام</h4><a href="#/teacher-files">ملفات المعلمين</a><a href="#/presentations">العروض التقديمية</a><a href="#/bundles">الباقات</a></div>
- <div><h4>المساعدة</h4><a href="#/faq">الأسئلة الشائعة</a><a href="#/contact">التواصل</a><a href="#/about">من نحن</a></div>
- <div><h4>السياسات</h4><a href="#/privacy">الخصوصية</a><a href="#/terms">شروط الاستخدام</a><a href="#/digital-policy">المنتجات الرقمية</a><a href="#/payment-policy">الدفع</a></div></div>
- <div class="cp">© ROYA EDU. جميع الحقوق محفوظة. الدفع الإلكتروني غير مفعّل حالياً.</div></div></footer>`;
+const money=(n,c)=>Number(n).toLocaleString("ar-SA")+" "+(c||"ر.س");
+const ST={user:null,profile:null,cats:[],grades:[],subjects:[],cartN:0,wish:new Set()};
+const ERR={auth_required:"سجّل الدخول أولاً",cart_empty:"السلة فارغة",rate_limited:"محاولات كثيرة، حاول لاحقاً",not_entitled:"لا تملك صلاحية تحميل هذا الملف",file_unavailable:"الملف غير متوفر حالياً",limit_reached:"وصلت إلى الحد الأقصى للتحميل",account_suspended:"الحساب موقوف","Invalid login credentials":"البريد أو كلمة المرور غير صحيحة","User already registered":"هذا البريد مسجّل مسبقاً","Email not confirmed":"لم يتم تأكيد البريد بعد"};
+const em=e=>{const m=(e&&e.message)||String(e);for(const k in ERR)if(m.includes(k))return ERR[k];if(m.startsWith("already_owned"))return "تملك بعض هذه الملفات بالفعل: "+m.split(":")[1];return m};
+const I={home:'<path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',cart:'<circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.6 12.4a1 1 0 0 0 1 .8h8.8a1 1 0 0 0 1-.8L20 7H6"/>',user:'<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>',heart:'<path d="M12 21s-8-5.2-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.800-8 11-8 11z"/>',search:'<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/>',menu:'<path d="M3 6h18M3 12h18M3 18h18"/>'};
+const ic=n=>`<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[n]||""}</svg>`;
+const pubUrl=p=>p?sb.storage.from("public-assets").getPublicUrl(p).data.publicUrl:null;
+const nrm=t=>String(t||"");
+function toast(m,bad){let t=$("#toast");if(!t){t=document.createElement("div");t.id="toast";t.setAttribute("role","status");document.body.appendChild(t)}t.textContent=m;t.className="toast show"+(bad?" bad":"");clearTimeout(t._h);t._h=setTimeout(()=>t.className="toast",4000)}
+const isAdmin=()=>ST.profile&&ST.profile.role==="admin";
+
+async function loadBase(){
+ const [c,g,s]=await Promise.all([sb.from("categories").select("*").eq("is_active",true).order("sort_order"),sb.from("grades").select("*").eq("is_active",true).order("sort_order"),sb.from("subjects").select("*").eq("is_active",true).order("sort_order")]);
+ ST.cats=c.data||[];ST.grades=g.data||[];ST.subjects=s.data||[];
 }
-const empty=(t,d)=>`<div class="empty"><b>${t}</b>${d||""}</div>`;
+async function loadUser(){
+ const {data}=await sb.auth.getSession();ST.user=data.session?data.session.user:null;ST.profile=null;ST.cartN=0;ST.wish=new Set();
+ if(ST.user){
+  const [p,ci,w]=await Promise.all([sb.from("profiles").select("*").eq("id",ST.user.id).maybeSingle(),sb.from("cart_items").select("id",{count:"exact",head:true}),sb.from("wishlist_items").select("product_id")]);
+  ST.profile=p.data;ST.cartN=ci.count||0;ST.wish=new Set((w.data||[]).map(x=>x.product_id));
+ }
+}
+const NAV=[["#/","الرئيسية"],["#/catalog","المتجر"],["#/catalog?type=presentation","العروض التقديمية"],["#/catalog?cat=teacher-files","ملفات المعلمين"]];
+function layout(inner,sec){
+ const u=ST.user;
+ return `<a class="skip" href="#main">تخطي إلى المحتوى</a><header class="top"><div class="wrap bar"><a class="logo" href="#/"><img src="logo.svg" alt=""><span><b>ROYA EDU</b><small>رؤى التعليمية</small></span></a>
+ <nav class="main" aria-label="القائمة الرئيسية">${NAV.map(n=>`<a href="${n[0]}">${n[1]}</a>`).join("")}${isAdmin()?'<a href="#/admin">لوحة الإدارة</a>':""}</nav><div class="sp"></div>
+ <a class="ib" href="#/catalog" aria-label="بحث">${ic("search")}</a>
+ <a class="ib" href="#/wishlist" aria-label="المفضلة">${ic("heart")}${ST.wish.size?`<span class="n">${ST.wish.size}</span>`:""}</a>
+ <a class="ib" href="#/cart" aria-label="السلة">${ic("cart")}${ST.cartN?`<span class="n">${ST.cartN}</span>`:""}</a>
+ <a class="ib" href="${u?"#/account":"#/login"}" aria-label="حسابي">${ic("user")}</a>
+ <button class="ib burger" aria-label="القائمة" onclick="document.querySelector('.drawer').classList.toggle('open')">${ic("menu")}</button></div></header>
+ <div class="drawer">${NAV.map(n=>`<a href="${n[0]}">${n[1]}</a>`).join("")}${u?'<a href="#/account">حسابي</a><a href="#/library">مكتبتي</a>':'<a href="#/login">دخول</a><a href="#/register">حساب جديد</a>'}${isAdmin()?'<a href="#/admin">لوحة الإدارة</a>':""}</div>
+ <main id="main">${inner}</main><footer><div class="wrap fg"><div><b>ROYA EDU | رؤى التعليمية</b><p>ملفات تربوية وعروض تعليمية للمعلمين والمعلمات.</p></div><div><a href="#/page/terms">الشروط</a> · <a href="#/page/privacy">الخصوصية</a> · <a href="#/page/contact">تواصل معنا</a></div></div><div class="cp">© ROYA EDU</div></footer>`;
+}
+const gradient=(s)=>{let h=0;for(const ch of String(s))h=(h*31+ch.charCodeAt(0))%360;return `background:linear-gradient(135deg,hsl(${h},55%,45%),hsl(${(h+50)%360},55%,40%))`};
 function pcard(p){
- const g=grade(p.grade),s=subj(p.subject),soon=p.status==="coming_soon";
- return `<a class="card pc" href="#/product/${p.slug}"><div class="cover"><div><b>${esc(p.lesson||p.title)}</b><small>${esc([s&&s.name,g&&g.name].filter(Boolean).join(" · "))}</small></div></div>
- <h3 style="font-size:15px;margin:0">${esc(p.title)}</h3>
- <div>${soon?'<span class="tag soon">قريباً</span>':'<span class="tag ok">متاح</span>'} <span class="tag">${esc(p.fileType)}</span></div>
- <div class="price">${p.price!=null?money(p.price)+(p.oldPrice?`<s>${money(p.oldPrice)}</s>`:""):'<span style="font-weight:500;color:var(--muted);font-size:14px">السعر يُعلن عند النشر</span>'}</div></a>`;
+ const g=ST.grades.find(x=>x.id===p.grade_id),s=ST.subjects.find(x=>x.id===p.subject_id);
+ const cover=pubUrl(p.cover_path);
+ const sale=p.status==="published"&&p.price!=null;
+ return `<a class="card pc" href="#/product/${esc(p.slug)}"><div class="cover" style="${cover?`background:url('${esc(cover)}') center/cover`:gradient(p.slug)}">${cover?"":`<b>${esc(p.name_ar)}</b>`}</div><h3>${esc(p.name_ar)}</h3><div class="meta">${g?esc(g.name_ar):""}${g&&s?" · ":""}${s?esc(s.name_ar):""}</div>
+ ${sale?`<div class="price">${p.sale_price!=null?`<s>${money(p.price,p.currency)}</s> `:""}${money(p.sale_price??p.price,p.currency)}</div>`:`<span class="tag soon">قريباً</span>`}</a>`;
 }
-const cards=l=>`<div class="grid">${l.join("")}</div>`;
-function catCards(list){return cards(list.map(c=>`<a class="card" href="#/teacher-files/${c.slug}"><div class="ic">${ico(c.icon)}</div><h3>${esc(c.name)}</h3><p>${countP(p=>p.category===c.slug)?countP(p=>p.category===c.slug)+" منتج":"قريباً"}</p></a>`))}
-const countP=f=>D.products.filter(p=>visible(p)&&f(p)).length;
-const crumb=a=>`<div class="wrap crumb">${a.map(x=>x[0]?`<a href="${x[0]}">${x[1]}</a>`:x[1]).join(" / ")}</div>`;
-const page=(t,body,cr)=>(cr?crumb(cr):"")+`<div class="wrap page"><h1>${t}</h1>${body}</div>`;
-const prose=h=>`<div class="prose">${h}</div>`;
-const IC={clipboard:'<rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9 4h6v3H9zM9 12h6M9 16h4"/>',folder:'<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',book:'<path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h11"/>',pencil:'<path d="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3"/>',heal:'<path d="M12 21s-7-4.5-7-10a4 4 0 0 1 7-2.5A4 4 0 0 1 19 11c0 5.5-7 10-7 10zM12 9v5M9.5 11.5h5"/>',sprout:'<path d="M12 21v-9M12 12C12 8 9 6 5 6c0 4 2 6 7 6zM12 14c0-3 2-5 6-5 0 3-2 5-6 5z"/>',check:'<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 9l2 2 4-4M9 16h6"/>',chart:'<path d="M4 20V4M4 20h16M8 16v-4M12 16V8M16 16v-6"/>',users:'<circle cx="9" cy="8" r="3"/><path d="M3 20a6 6 0 0 1 12 0M16 5a3 3 0 0 1 0 6M18 14a6 6 0 0 1 3 6"/>',list:'<path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/>',calendar:'<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/>',school:'<path d="M3 10l9-6 9 6M5 10v10h14V10M10 20v-5h4v5"/>',chat:'<path d="M4 5h16v11H9l-5 4z"/>',compass:'<circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/>',masks:'<path d="M12 3l2.6 5.5 6 .8-4.4 4.2 1 6-5.2-2.9-5.2 2.9 1-6L3.4 9.3l6-.8z"/>',handshake:'<path d="M3 12l4-4 4 2 4-2 6 5-5 5-3-2-2 2-4-3zM3 12l3 4"/>',award:'<circle cx="12" cy="9" r="5"/><path d="M9 13l-2 8 5-3 5 3-2-8"/>',grad:'<path d="M2 9l10-5 10 5-10 5zM6 11.5V16c0 1.5 3 3 6 3s6-1.500 6-3v-4.500"/>',clip:'<path d="M20 11l-8 8a5 5 0 0 1-7-7l9-9a3.500 3.500 0 0 1 5 5l-9 9a2 2 0 0 1-3-3l8-8"/>',grid:'<rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><rect x="13" y="13" width="7" height="7" rx="1"/>',search:'<circle cx="11" cy="11" r="6"/><path d="M16 16l4 4"/>',heart:'<path d="M12 20s-8-5-8-11a4.500 4.500 0 0 1 8-2.800A4.500 4.500 0 0 1 20 9c0 6-8 11-8 11z"/>',cart:'<path d="M3 4h3l2 11h10l2-8H7M9 20h.01M17 20h.01"/>',menu:'<path d="M4 7h16M4 12h16M4 17h16"/>',slides:'<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M12 16v4M8 20h8"/>',box:'<path d="M3 8l9-5 9 5v8l-9 5-9-5zM3 8l9 5 9-5M12 13v8"/>'};
-const ico=(n,s=22)=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[n]||IC.grid}</svg>`;
-const P={};
-P.home=()=>{
- const pub=D.products.filter(p=>visible(p)),sold=D.products.filter(p=>p.sold>0);
- return `<section class="hero"><div class="wrap in"><div><h1>رؤى التعليمية... <em>موارد تصنع فرقاً</em> في يومك الدراسي</h1><p>${esc(S.heroText)}</p>
- <div class="btns"><a class="btn" href="#/teacher-files">اكتشف ملفات المعلمين</a><a class="btn alt" href="#/presentations">تصفح العروض التقديمية</a></div></div>
- <div class="hv"><div class="row"><span>${ico("clipboard",26)}</span><span>ملفات المعلمين<small>20 قسماً قابلاً للتوسعة</small></span></div><div class="row"><span>${ico("slides",26)}</span><span>عروض تقديمية<small>من الصف الأول إلى السادس</small></span></div><div class="row"><span>${ico("box",26)}</span><span>باقات<small>قريباً</small></span></div></div></div></section>
- <div class="wrap"><form class="search" data-search><input type="text" name="q" placeholder="ابحث عن ملف، سجل، عرض تقديمي، مادة أو درس..." aria-label="بحث"><button class="btn">بحث</button></form></div>
- <div class="wrap"><section class="blk"><div class="h2"><h2>ملفات المعلمين والمعلمات</h2><a href="#/teacher-files">عرض جميع الأقسام ←</a></div><p class="sub">ملفات مهنية وإدارية وتعليمية منظمة، تساعد على التوثيق والتخطيط والمتابعة.</p>${catCards(D.categories.filter(c=>c.active).slice(0,8))}</section>
- <section class="blk"><div class="h2"><h2>عروض تعليمية من الصف الأول إلى السادس</h2><a href="#/presentations">كل الصفوف ←</a></div><p class="sub">عروض تقديمية تربوية منظمة حسب الصف والمادة والوحدة والدرس.</p>
- ${cards(D.grades.filter(g=>g.active).map(g=>`<a class="card" href="#/presentations/${g.slug}"><div class="ic">${ico("grad")}</div><h3>${esc(g.name)}</h3><p>${countP(p=>p.grade===g.slug)?countP(p=>p.grade===g.slug)+" عنصر":"قريباً"}</p></a>`))}</section>
- ${S.sections.bestSellers?`<section class="blk"><div class="h2"><h2>الأكثر مبيعاً</h2></div>${sold.length?cards(sold.map(pcard)):empty("لا توجد بيانات مبيعات بعد","تظهر هنا المنتجات بناءً على مبيعات فعلية فقط.")}</section>`:""}
- ${S.sections.newProducts?`<section class="blk"><div class="h2"><h2>قيد الإعداد</h2><a href="#/new">الكل ←</a></div><p class="sub">دروس منشورة كمقاطع على <a href="${S.tiktok}" target="_blank" rel="noopener" style="color:var(--indigo)">حساب منارة الإبداع</a>، وحزم العرض القابلة للتحميل قيد التجهيز.</p>${pub.length?cards(pub.slice(0,4).map(pcard)):empty("لا منتجات بعد")}</section>`:""}
- ${S.sections.bundles?`<section class="blk"><div class="h2"><h2>الباقات</h2><a href="#/bundles">الكل ←</a></div>${D.bundles.length?"":empty("الباقات قريباً","نجهز باقات تجمع الملفات والعروض بسعر موحد.")}</section>`:""}
- <section class="blk"><div class="h2"><h2>كيف يعمل المتجر؟</h2></div><div class="steps"><div class="step"><i>1</i><h3>اكتشف</h3><p>ابحث عن الملف أو العرض الذي تحتاجه.</p></div><div class="step"><i>2</i><h3>اشترِ</h3><p>أكمل طلبك عبر طريقة الدفع المتاحة عند التفعيل.</p></div><div class="step"><i>3</i><h3>حمّل</h3><p>احصل على مشترياتك من مكتبتك الرقمية.</p></div></div></section></div>`;
-};
-P.teacher=slug=>{
- if(!slug)return page("ملفات المعلمين والمعلمات",`<p class="sub">20 قسماً رئيسياً. الأقسام الفارغة تُعرض بلا محتوى وهمي.</p>`+catCards(D.categories.filter(c=>c.active)),[["#/","الرئيسية"],[0,"ملفات المعلمين"]]);
- const c=cat(slug);if(!c)return P.nf();const l=D.products.filter(p=>visible(p)&&p.category===slug);
- return page(esc(c.name),l.length?cards(l.map(pcard)):empty("لا توجد منتجات في هذا القسم بعد","نضيف الملفات تباعاً. يمكنك تصفح بقية الأقسام."),[["#/","الرئيسية"],["#/teacher-files","ملفات المعلمين"],[0,esc(c.name)]]);
-};
-P.pres=(g,s)=>{
- if(!g)return page("العروض التقديمية",`<p class="sub">اختر الصف ثم المادة.</p>`+cards(D.grades.filter(x=>x.active).map(x=>`<a class="card" href="#/presentations/${x.slug}"><div class="ic">${ico("grad")}</div><h3>${esc(x.name)}</h3></a>`)),[["#/","الرئيسية"],[0,"العروض"]]);
- const G=grade(g);if(!G)return P.nf();
- if(!s)return page(esc(G.name),`<p class="sub">المواد</p>`+cards(D.subjects.filter(x=>x.active).map(x=>`<a class="card" href="#/presentations/${g}/${x.slug}"><h3>${esc(x.name)}</h3><p>${countP(p=>p.grade===g&&p.subject===x.slug)||"قريباً"}</p></a>`)),[["#/","الرئيسية"],["#/presentations","العروض"],[0,esc(G.name)]]);
- const Sb=subj(s);if(!Sb)return P.nf();const l=D.products.filter(p=>visible(p)&&p.grade===g&&p.subject===s);
- return page(`${esc(Sb.name)} · ${esc(G.name)}`,l.length?cards(l.map(pcard)):empty("لا توجد عروض في هذه المادة بعد"),[["#/","الرئيسية"],["#/presentations","العروض"],["#/presentations/"+g,esc(G.name)],[0,esc(Sb.name)]]);
-};
-P.product=slug=>{
- const p=D.products.find(x=>x.slug===slug&&visible(x));if(!p)return P.nf();
- const g=grade(p.grade),s=subj(p.subject),inW=ls.get("wish").includes(p.slug),can=sellable(p);
- return crumb([["#/","الرئيسية"],["#/presentations","العروض"],[0,esc(p.title)]])+`<div class="wrap page"><div class="pd"><div class="cover"><div><b>${esc(p.lesson||p.title)}</b><small>${esc([s&&s.name,g&&g.name].filter(Boolean).join(" · "))}</small></div></div>
- <div><span class="tag ${can?"ok":"soon"}">${can?"متاح":"قريباً"}</span><h1>${esc(p.title)}</h1><p>${esc(p.description)}</p>
- <div class="price">${can?money(p.price):"السعر يُعلن عند النشر"}</div>
- <div class="meta"><div><small>الصف</small>${esc(g?g.name:"-")}</div><div><small>المادة</small>${esc(s?s.name:"-")}</div><div><small>نوع الملف</small>${esc(p.fileType)}</div><div><small>قابل للتعديل</small>${p.editable?"نعم":"لا"}</div></div>
- <div class="btns">${can?`<button class="btn" data-add="${p.slug}">أضف إلى السلة</button>`:`<button class="btn" disabled>غير متاح للشراء بعد</button>`}<button class="btn alt" data-wish="${p.slug}">${ico("heart",16)} ${inW?"في المفضلة":"المفضلة"}</button></div>
- ${can?"":`<div class="notice">هذا العرض لم يُنشر للبيع بعد: لا يوجد ملف مرفوع ولا سعر معتمد. تُفعَّل الإضافة إلى السلة تلقائياً عند نشره بسعر.</div>`}</div></div></div>`;
-};
-P.list=(t,sub,l,e)=>page(t,`<p class="sub">${sub}</p>`+(l.length?cards(l.map(pcard)):empty(e[0],e[1])),[["#/","الرئيسية"],[0,t]]);
-P.search=q=>{
- const n=normal(q||"");let r=[];
- if(n){const hay=p=>normal([p.title,p.description,p.lesson,(p.keywords||[]).join(" "),(grade(p.grade)||{}).name,(subj(p.subject)||{}).name,(cat(p.category)||{}).name].join(" "));
-  r=D.products.filter(p=>visible(p)&&n.split(/\s+/).every(w=>hay(p).includes(w)));}
- const cm=n?D.categories.filter(c=>normal(c.name).includes(n)):[];
- return page("البحث",`<form class="search" style="margin:0 0 22px" data-search><input type="text" name="q" value="${esc(q||"")}" placeholder="ابحث عن ملف، سجل، عرض تقديمي، مادة أو درس..." aria-label="بحث"><button class="btn">بحث</button></form>`+
- (!n?empty("اكتب كلمة للبحث","جرّب: لغتي، علوم، سجلات، تحضير."):
-  (cm.length?`<h3>أقسام مطابقة</h3>`+catCards(cm):"")+
-  (r.length?`<h3>المنتجات (${r.length})</h3>`+cards(r.map(pcard)):(cm.length?"":empty("لا نتائج لـ «"+esc(q)+"»","جرّب كلمة أخرى أو تصفح الأقسام."))))
- );
-};
-P.wish=()=>{const l=ls.get("wish").map(s=>D.products.find(p=>p.slug===s)).filter(Boolean);return page("المفضلة",l.length?cards(l.map(pcard))+`<p class="sub">المفضلة محفوظة على هذا الجهاز فقط حتى يتوفر الحساب.</p>`:empty("المفضلة فارغة","اضغط زر المفضلة في صفحة أي منتج لحفظه هنا."),[["#/","الرئيسية"],[0,"المفضلة"]])};
-P.cart=()=>{
- const l=ls.get("cart").map(s=>D.products.find(p=>p.slug===s)).filter(p=>p&&sellable(p));
- if(!l.length)return page("السلة",empty("السلة فارغة","المنتجات المنشورة بسعر فقط يمكن إضافتها."),[["#/","الرئيسية"],[0,"السلة"]]);
- const tot=l.reduce((a,p)=>a+p.price,0);
- return page("السلة",`<table class="t">${l.map(p=>`<tr><td>${esc(p.title)}</td><td>${money(p.price)}</td><td><button class="btn alt sm" data-rm="${p.slug}">إزالة</button></td></tr>`).join("")}<tr><th>الإجمالي</th><th>${money(tot)}</th><th></th></tr></table><p><a class="btn" href="#/checkout">متابعة</a></p>`,[["#/","الرئيسية"],[0,"السلة"]]);
-};
-P.checkout=()=>page("إتمام الطلب",`<div class="notice"><b>الدفع الإلكتروني غير مفعّل.</b> لا يتم سحب أي مبلغ من هذا الموقع. عند اعتماد طريقة الدفع سيُفعَّل الشراء والتحميل المحمي.</div>`+empty("لا يمكن إتمام شراء الآن","المتجر في مرحلة التجهيز."),[["#/","الرئيسية"],["#/cart","السلة"],[0,"إتمام الطلب"]]);
-P.login=()=>page("الحساب",empty("حسابات العملاء قيد التطوير","تسجيل الدخول والمكتبة الرقمية تُضاف في المرحلة التالية، وتحتاج خادماً وقاعدة بيانات."),[["#/","الرئيسية"],[0,"الحساب"]]);
-P.about=()=>page("من نحن",prose(`<p>رؤى التعليمية متجر عربي للملفات التربوية والعروض التقديمية للمعلمين والمعلمات في المرحلة الابتدائية. المحتوى مبني على أعمال <a href="${S.tiktok}" target="_blank" rel="noopener" style="color:var(--indigo)">منارة الإبداع</a>.</p>`));
-P.contact=()=>page("التواصل",prose(`<p>للتواصل في هذه المرحلة تابعنا على <a href="${S.tiktok}" target="_blank" rel="noopener" style="color:var(--indigo)">تيك توك: @manarat.alibdaa</a>.</p><p>سيُضاف نموذج تواصل وبريد دعم عند اعتمادهما.</p>`));
-P.faq=()=>page("الأسئلة الشائعة",[["هل يمكنني الشراء الآن؟","لا. الدفع الإلكتروني غير مفعّل بعد، والمنتجات قيد الإعداد."],["ماذا أستلم بعد الشراء؟","ملفاً رقمياً (مثل PPTX أو PDF) من مكتبتك الرقمية عند تفعيل الحسابات."],["هل الملفات قابلة للتعديل؟","تُوضح صفحة كل منتج ما إذا كان قابلاً للتعديل."],["هل المتجر يرتبط بجهة رسمية؟","لا. هذا متجر مستقل لمحتوى تعليمي."]].map(x=>`<details><summary>${x[0]}</summary><p>${x[1]}</p></details>`).join(""));
-const POL={privacy:["سياسة الخصوصية","مسودة: لا يجمع الموقع حالياً أي بيانات على خوادم. المفضلة والسلة تُحفظ في متصفحك فقط. تُستكمل هذه السياسة قبل تفعيل الحسابات."],
- terms:["شروط الاستخدام","مسودة: المحتوى مخصص للاستخدام التعليمي الشخصي للمعلم. تُستكمل الشروط قبل تفعيل البيع."],
- "digital-policy":["سياسة المنتجات الرقمية","مسودة: المنتجات ملفات رقمية تُحمّل من المكتبة بعد الشراء. سياسة الاسترجاع تُحدد قبل تفعيل البيع."],
- "payment-policy":["سياسة الدفع","الدفع الإلكتروني غير مفعّل حالياً. ستُعلن طرق الدفع المعتمدة هنا قبل بدء البيع."]};
-P.nf=()=>page("الصفحة غير موجودة",empty("لم نجد هذه الصفحة",`<a class="btn sm" href="#/">العودة للرئيسية</a>`));
-function route(){
- const h=location.hash.replace(/^#/,"")||"/",[path,qs]=h.split("?"),seg=path.split("/").filter(Boolean),q=new URLSearchParams(qs||"").get("q");
- let html,key="#/"+seg.join("/");if(!seg.length)key="#/";
- const a=seg[0];
- if(!a)html=P.home();else if(a==="teacher-files")html=P.teacher(seg[1]);
- else if(a==="presentations")html=P.pres(seg[1],seg[2]);
- else if(a==="bundles")html=P.list("الباقات","باقات تجمع الملفات والعروض بسعر موحد.",[],["الباقات قريباً","لم تُنشر باقات بعد."]);
- else if(a==="new")html=P.list("جديدنا","أحدث ما أُضيف.",D.products.filter(visible),["لا منتجات بعد",""]);
- else if(a==="best-sellers")html=P.list("الأكثر مبيعاً","تُعرض بناءً على مبيعات فعلية فقط.",D.products.filter(p=>p.sold>0),["لا توجد بيانات مبيعات بعد","نعرض هذا القسم عند وجود مبيعات حقيقية."]);
- else if(a==="product")html=P.product(seg[1]);else if(a==="search")html=P.search(q);
- else if(a==="wishlist")html=P.wish();else if(a==="cart")html=P.cart();else if(a==="checkout")html=P.checkout();
- else if(["login","register","forgot-password","account"].includes(a))html=P.login();
- else if(POL[a])html=page(POL[a][0],prose(`<p>${POL[a][1]}</p>`));
- else if(["about","contact","faq"].includes(a))html=P[a]();else html=P.nf();
- $("#app").innerHTML=layout(html,key);window.scrollTo(0,0);
- const t=document.querySelector(".page h1");document.title=(t?t.textContent+" | ":"")+"ROYA EDU";
+async function Home(){
+ const {data}=await sb.rpc("search_products",{p_limit:8});
+ const cats=ST.cats.filter(c=>!c.parent_id&&c.is_active).slice(0,8);
+ return layout(`<section class="hero"><div class="wrap in"><h1>ملفات تعليمية <em>احترافية</em> للمعلم المبدع</h1><p>عروض تقديمية وملفات تربوية جاهزة للاستخدام، من إعداد منارات.</p><div class="btns"><a class="btn" href="#/catalog">تصفح المتجر</a></div></div></section>
+ <section class="blk wrap"><div class="h2"><h2>التصنيفات</h2></div><div class="grid">${cats.map(c=>`<a class="card" href="#/catalog?cat=${esc(c.slug)}"><h3>${esc(c.name_ar)}</h3><p class="sub">${esc(c.description||"")}</p></a>`).join("")}</div></section>
+ <section class="blk wrap"><div class="h2"><h2>أحدث المنتجات</h2></div>${(data&&data.length)?`<div class="grid">${data.map(pcard).join("")}</div>`:'<div class="empty"><b>لا توجد منتجات بعد</b>نعمل على إضافة أول الملفات.</div>'}
+ <div class="notice">الدفع الإلكتروني غير مفعّل حالياً. الطلبات تُسجَّل ويتم تأكيد الدفع يدوياً من الإدارة.</div></section>`);
 }
-document.addEventListener("click",e=>{
- const t=e.target.closest("[data-add],[data-wish],[data-rm],#bg");if(!t)return;
- if(t.id==="bg"){$("#dr").classList.toggle("open");return}
- const k=t.dataset.add?"cart":t.dataset.wish?"wish":"cart",s=t.dataset.add||t.dataset.wish||t.dataset.rm;let l=ls.get(k);
- if(t.dataset.rm)l=l.filter(x=>x!==s);else if(t.dataset.wish)l=l.includes(s)?l.filter(x=>x!==s):l.concat(s);else if(!l.includes(s))l.push(s);
- ls.set(k,l);route();
-});
-document.addEventListener("submit",e=>{const f=e.target.closest("[data-search]");if(!f)return;e.preventDefault();location.hash="#/search?q="+encodeURIComponent(f.q.value)});
-addEventListener("hashchange",route);route();
+async function Catalog(q){
+ const {data,error}=await sb.rpc("search_products",{p_q:q.q||null,p_grade:q.grade||null,p_subject:q.subject||null,p_category:q.cat||null,p_sort:q.sort||"newest",p_limit:48});
+ let list=data||[];if(q.type)list=list.filter(p=>p.product_type===q.type);
+ const opt=(arr,k,v)=>arr.map(x=>`<option value="${esc(x.slug)}" ${v===x.slug?"selected":""}>${esc(x.name_ar)}</option>`).join("");
+ return layout(`<div class="page wrap"><h1>المتجر</h1><form class="filters" id="ff" role="search"><input type="text" name="q" placeholder="ابحث عن ملف…" value="${esc(q.q||"")}" aria-label="بحث">
+ <select name="cat" aria-label="التصنيف"><option value="">كل التصنيفات</option>${opt(ST.cats,"cat",q.cat)}</select>
+ <select name="grade" aria-label="الصف"><option value="">كل الصفوف</option>${opt(ST.grades,"grade",q.grade)}</select>
+ <select name="subject" aria-label="المادة"><option value="">كل المواد</option>${opt(ST.subjects,"subject",q.subject)}</select>
+ <select name="sort" aria-label="الترتيب"><option value="newest">الأحدث</option><option value="best" ${q.sort==="best"?"selected":""}>الأكثر مبيعاً</option><option value="price_asc" ${q.sort==="price_asc"?"selected":""}>الأرخص</option><option value="price_desc" ${q.sort==="price_desc"?"selected":""}>الأغلى</option></select><button class="btn sm">بحث</button></form>
+ ${error?`<div class="notice">${esc(em(error))}</div>`:""}${list.length?`<div class="grid">${list.map(pcard).join("")}</div>`:'<div class="empty"><b>لا توجد نتائج</b>جرّب تغيير البحث أو التصفية.</div>'}</div>`);
+}
+function bindCatalog(){const f=$("#ff");if(f)f.onsubmit=e=>{e.preventDefault();const p=new URLSearchParams();new FormData(f).forEach((v,k)=>{if(v)p.set(k,v)});location.hash="#/catalog?"+p}}
+async function Product(slug){
+ const {data:p}=await sb.from("products").select("*").eq("slug",slug).maybeSingle();
+ if(!p)return layout('<div class="page wrap"><div class="empty"><b>المنتج غير موجود</b><a href="#/catalog">العودة للمتجر</a></div></div>');
+ const g=ST.grades.find(x=>x.id===p.grade_id),s=ST.subjects.find(x=>x.id===p.subject_id),c=ST.cats.find(x=>x.id===p.category_id);
+ let owned=false;if(ST.user){const {data:e}=await sb.from("entitlements").select("id").eq("product_id",p.id).is("revoked_at",null).maybeSingle();owned=!!e}
+ const sale=p.status==="published"&&p.price!=null;
+ document.title=(p.seo_title||p.name_ar)+" | ROYA EDU";
+ const cover=pubUrl(p.cover_path);
+ let act;
+ if(owned)act=`<a class="btn" href="#/library">في مكتبتك، حمّل الآن</a>`;
+ else if(sale)act=`<button class="btn" id="addc">أضف إلى السلة</button>`;
+ else act='<span class="tag soon">قريباً، لم يُحدَّد السعر بعد</span>';
+ const ld={"@context":"https://schema.org","@type":"Product",name:p.name_ar,description:p.short_description||""};
+ if(sale)ld.offers={"@type":"Offer",price:p.sale_price??p.price,priceCurrency:p.currency};
+ return layout(`<div class="page wrap"><div class="crumb"><a href="#/">الرئيسية</a> / <a href="#/catalog">المتجر</a> / ${esc(p.name_ar)}</div>
+ <div class="pd"><div class="cover big" style="${cover?`background:url('${esc(cover)}') center/cover`:gradient(p.slug)}">${cover?"":`<b>${esc(p.name_ar)}</b>`}</div><div><h1>${esc(p.name_ar)}</h1><p>${esc(p.short_description||"")}</p>
+ <div class="meta">${[c&&c.name_ar,g&&g.name_ar,s&&s.name_ar,p.file_type].filter(Boolean).map(esc).join(" · ")}</div>
+ ${sale?`<div class="price big">${p.sale_price!=null?`<s>${money(p.price,p.currency)}</s> `:""}${money(p.sale_price??p.price,p.currency)}</div>`:""}
+ <div class="btns">${act}<button class="btn sm ghost" id="wl">${ST.wish.has(p.id)?"إزالة من المفضلة":"أضف للمفضلة"}</button></div>
+ <div class="prose">${esc(p.description||"")}</div>${p.license_info?`<details><summary>الترخيص</summary><p>${esc(p.license_info)}</p></details>`:""}</div></div>
+ <script type="application/ld+json">${JSON.stringify(ld).replace(/</g,"\\u003c")}</script></div>`,"p");
+}
+function bindProduct(slug){
+ const a=$("#addc"),w=$("#wl");
+ sb.from("products").select("id").eq("slug",slug).maybeSingle().then(({data:p})=>{if(!p)return;
+  if(a)a.onclick=async()=>{if(!ST.user){location.hash="#/login?next="+encodeURIComponent("#/product/"+slug);return}
+   const {data:cid,error:e1}=await sb.rpc("ensure_cart");if(e1)return toast(em(e1),1);
+   const {error}=await sb.from("cart_items").insert({cart_id:cid,product_id:p.id});
+   if(error&&!/duplicate/.test(error.message))return toast(em(error),1);await loadUser();toast("أُضيف إلى السلة");route()};
+  if(w)w.onclick=async()=>{if(!ST.user){location.hash="#/login";return}
+   if(ST.wish.has(p.id))await sb.from("wishlist_items").delete().eq("product_id",p.id);else await sb.from("wishlist_items").insert({user_id:ST.user.id,product_id:p.id});
+   await loadUser();route()};});
+}
+async function Cart(){
+ if(!ST.user)return layout('<div class="page wrap"><div class="empty"><b>سجّل الدخول لعرض السلة</b><a class="btn" href="#/login?next=%23%2Fcart">دخول</a></div></div>');
+ const {data:calc,error}=await sb.rpc("preview_cart",{p_coupon:null});
+ const items=(calc&&calc.items)||[];
+ return layout(`<div class="page wrap"><h1>السلة</h1>${error?`<div class="notice">${esc(em(error))}</div>`:""}${items.length?`<table class="t"><thead><tr><th>المنتج</th><th>السعر</th><th></th></tr></thead><tbody>${items.map(i=>`<tr><td>${esc(i.name)}</td><td>${money(i.price)}</td><td><button class="btn sm ghost" data-rm="${esc(i.id)}">حذف</button></td></tr>`).join("")}</tbody></table>
+ <p><b>الإجمالي: ${money(calc.total)}</b></p><a class="btn" href="#/checkout">متابعة الطلب</a>`:'<div class="empty"><b>السلة فارغة</b><a href="#/catalog">تصفح المتجر</a></div>'}</div>`);
+}
+function bindCart(){document.querySelectorAll("[data-rm]").forEach(b=>b.onclick=async()=>{await sb.from("cart_items").delete().eq("product_id",b.dataset.rm);await loadUser();route()})}
+async function Checkout(){
+ if(!ST.user)return layout('<div class="page wrap"><div class="empty"><b>سجّل الدخول أولاً</b><a class="btn" href="#/login?next=%23%2Fcheckout">دخول</a></div></div>');
+ const {data:calc}=await sb.rpc("preview_cart",{p_coupon:null});const items=(calc&&calc.items)||[];
+ if(!items.length)return layout('<div class="page wrap"><div class="empty"><b>السلة فارغة</b></div></div>');
+ return layout(`<div class="page wrap"><h1>إتمام الطلب</h1><div class="notice"><b>الدفع الإلكتروني غير مفعّل.</b> سيُسجَّل طلبك بحالة «بانتظار الدفع»، وبعد تحويل المبلغ وتأكيد الإدارة يدوياً تظهر الملفات في مكتبتك.</div>
+ <table class="t"><tbody>${items.map(i=>`<tr><td>${esc(i.name)}</td><td>${money(i.price)}</td></tr>`).join("")}</tbody></table>
+ <form id="co" class="form"><label>كود الخصم (اختياري)<input type="text" name="coupon" autocomplete="off"></label><label>ملاحظات<textarea name="note" maxlength="500"></textarea></label><p>المبلغ الحالي: <b id="tot">${money(calc.total)}</b></p><button class="btn" id="cob">تسجيل الطلب</button></form></div>`);
+}
+function bindCheckout(){const f=$("#co");if(!f)return;
+ f.coupon.onchange=async()=>{const {data}=await sb.rpc("preview_cart",{p_coupon:f.coupon.value.trim()||null});if(data){$("#tot").textContent=data.coupon_error?("خطأ في الكود: "+data.coupon_error):money(data.total)}};
+ f.onsubmit=async e=>{e.preventDefault();const b=$("#cob");b.disabled=true;const {data,error}=await sb.rpc("create_order",{p_coupon:f.coupon.value.trim()||null,p_note:f.note.value||null});
+  if(error){b.disabled=false;return toast(em(error),1)}await loadUser();location.hash="#/order/"+data}}
+async function Order(id){
+ const {data:o}=await sb.from("orders").select("*, order_items(*)").eq("id",id).maybeSingle();
+ if(!o)return layout('<div class="page wrap"><div class="empty"><b>الطلب غير موجود</b></div></div>');
+ return layout(`<div class="page wrap"><h1>طلب ${esc(o.order_number)}</h1><p>الحالة: <b>${stAr(o.status)}</b></p><table class="t"><tbody>${o.order_items.map(i=>`<tr><td>${esc(i.name_snapshot)}</td><td>${money(i.unit_price)}</td></tr>`).join("")}</tbody></table><p><b>الإجمالي: ${money(o.total)}</b></p>
+ ${o.status==="pending"?'<div class="notice">بانتظار تأكيد الدفع من الإدارة. لا يوجد دفع إلكتروني حالياً؛ تواصل معنا لترتيب التحويل.</div>':""}${o.status==="paid"?'<a class="btn" href="#/library">اذهب إلى مكتبتي</a>':""}</div>`);
+}
+const stAr=s=>({pending:"بانتظار الدفع",paid:"مدفوع",cancelled:"ملغي",refunded:"مسترجع",draft:"مسودة",published:"منشور",coming_soon:"قريباً",archived:"مؤرشف"}[s]||s);
+async function Auth(kind,q){
+ const t={login:"تسجيل الدخول",register:"حساب جديد",reset:"استعادة كلمة المرور"}[kind];
+ return layout(`<div class="page wrap narrow"><h1>${t}</h1><form id="af" class="form">${kind==="register"?'<label>الاسم<input type="text" name="name" required autocomplete="name"></label>':""}<label>البريد الإلكتروني<input type="text" inputmode="email" name="email" required autocomplete="email" dir="ltr"></label>${kind!=="reset"?`<label>كلمة المرور<input type="password" name="pw" required minlength="8" autocomplete="${kind==="login"?"current-password":"new-password"}" dir="ltr"></label>`:""}<button class="btn">${t}</button>
+ <p>${kind==="login"?'<a href="#/register">إنشاء حساب</a> · <a href="#/reset">نسيت كلمة المرور؟</a>':'<a href="#/login">لدي حساب</a>'}</p></form></div>`);
+}
+function bindAuth(kind,q){const f=$("#af");if(!f)return;f.onsubmit=async e=>{e.preventDefault();const em_=f.email.value.trim();let r;
+ if(kind==="login"){r=await sb.auth.signInWithPassword({email:em_,password:f.pw.value})}
+ else if(kind==="register"){r=await sb.auth.signUp({email:em_,password:f.pw.value,options:{data:{full_name:f.name.value}}})}
+ else{r=await sb.auth.resetPasswordForEmail(em_,{redirectTo:location.origin+location.pathname});if(!r.error)return toast("إن كان البريد مسجلاً سيصلك رابط الاستعادة")}
+ if(r.error)return toast(em(r.error),1);
+ if(kind==="register"&&!r.data.session)return toast("تم إنشاء الحساب. تحقق من بريدك لتأكيده.");
+ await loadUser();location.hash=q.next?decodeURIComponent(q.next):"#/account"}}
+async function Account(){
+ if(!ST.user)return layout('<div class="page wrap"><div class="empty"><b>سجّل الدخول</b><a class="btn" href="#/login">دخول</a></div></div>');
+ const {data:os}=await sb.from("orders").select("*").order("created_at",{ascending:false});
+ return layout(`<div class="page wrap"><h1>حسابي</h1><form id="pf" class="form"><label>الاسم<input type="text" name="name" value="${esc(ST.profile&&ST.profile.full_name||"")}"></label><label>الجوال<input type="tel" name="phone" value="${esc(ST.profile&&ST.profile.phone||"")}" dir="ltr"></label><p dir="ltr" style="text-align:right">${esc(ST.user.email)}</p><button class="btn sm">حفظ</button> <a class="btn sm ghost" href="#/library">مكتبتي</a> <button type="button" class="btn sm ghost" id="out">خروج</button></form>
+ <h2>طلباتي</h2>${os&&os.length?`<table class="t"><tbody>${os.map(o=>`<tr><td><a href="#/order/${o.id}">${esc(o.order_number)}</a></td><td>${stAr(o.status)}</td><td>${money(o.total)}</td></tr>`).join("")}</tbody></table>`:'<div class="empty">لا توجد طلبات.</div>'}</div>`);
+}
+function bindAccount(){const f=$("#pf");if(!f)return;f.onsubmit=async e=>{e.preventDefault();const {error}=await sb.from("profiles").update({full_name:f.name.value,phone:f.phone.value}).eq("id",ST.user.id);toast(error?em(error):"تم الحفظ",!!error)};
+ $("#out").onclick=async()=>{await sb.auth.signOut();await loadUser();location.hash="#/"}}
+async function Library(){
+ if(!ST.user)return layout('<div class="page wrap"><div class="empty"><b>سجّل الدخول</b><a class="btn" href="#/login?next=%23%2Flibrary">دخول</a></div></div>');
+ const {data}=await sb.from("entitlements").select("product_id, products(name_ar,slug,file_type)").is("revoked_at",null);
+ return layout(`<div class="page wrap"><h1>مكتبتي</h1>${data&&data.length?`<table class="t"><tbody>${data.map(e=>`<tr><td><a href="#/product/${esc(e.products.slug)}">${esc(e.products.name_ar)}</a></td><td>${esc(e.products.file_type||"")}</td><td><button class="btn sm" data-dl="${e.product_id}">تحميل</button></td></tr>`).join("")}</tbody></table>`:'<div class="empty"><b>مكتبتك فارغة</b>الملفات التي تشتريها تظهر هنا بعد تأكيد الدفع.</div>'}</div>`);
+}
+function bindLibrary(){document.querySelectorAll("[data-dl]").forEach(b=>b.onclick=async()=>{b.disabled=true;
+ const {data:path,error}=await sb.rpc("request_download",{p_product:b.dataset.dl});if(error){b.disabled=false;return toast(em(error),1)}
+ const {data,error:e2}=await sb.storage.from("product-files").createSignedUrl(path,60,{download:true});b.disabled=false;
+ if(e2)return toast(em(e2),1);location.href=data.signedUrl})}
+async function Wishlist(){
+ if(!ST.user)return layout('<div class="page wrap"><div class="empty"><b>سجّل الدخول</b><a class="btn" href="#/login">دخول</a></div></div>');
+ const {data}=await sb.from("wishlist_items").select("products(*)");const ps=(data||[]).map(x=>x.products).filter(Boolean);
+ return layout(`<div class="page wrap"><h1>المفضلة</h1>${ps.length?`<div class="grid">${ps.map(pcard).join("")}</div>`:'<div class="empty">لا توجد عناصر.</div>'}</div>`);
+}
+async function Page(k){
+ const T={terms:["الشروط والأحكام","المنتجات رقمية وللاستخدام الشخصي والتعليمي، ولا يجوز إعادة بيعها أو مشاركتها. بعد تأكيد الدفع لا يمكن استرجاع الملفات الرقمية إلا بقرار من الإدارة."],privacy:["الخصوصية","نحفظ بريدك واسمك وطلباتك فقط لتشغيل حسابك. لا نبيع بياناتك."],contact:["تواصل معنا","للاستفسار وترتيب الدفع تواصل مع إدارة المتجر عبر قنوات منارات المعتمدة."]}[k]||["غير موجود",""];
+ return layout(`<div class="page wrap prose"><h1>${T[0]}</h1><p>${T[1]}</p></div>`);
+}
+// ---------- admin ----------
+async function Admin(sec){
+ if(!isAdmin())return layout('<div class="page wrap"><div class="empty"><b>هذه الصفحة للإدارة فقط</b></div></div>');
+ const tabs=[["","الملخص"],["products","المنتجات"],["orders","الطلبات"],["customers","العملاء"],["categories","التصنيفات"],["coupons","الكوبونات"]];
+ const nav=`<div class="btns">${tabs.map(t=>`<a class="btn sm ${sec===t[0]?"":"ghost"}" href="#/admin${t[0]?"/"+t[0]:""}">${t[1]}</a>`).join("")}</div>`;
+ let body="";
+ if(sec===""){const {data,error}=await sb.rpc("admin_stats");body=error?esc(em(error)):`<pre dir="ltr">${esc(JSON.stringify(data,null,2))}</pre>`}
+ else if(sec==="products"){const {data}=await sb.from("products").select("*").order("created_at",{ascending:false});
+  body=`<h2>المنتجات</h2><table class="t"><tbody>${(data||[]).map(p=>`<tr><td>${esc(p.name_ar)}</td><td>${stAr(p.status)}</td><td>${p.price==null?"بلا سعر":money(p.price)}</td><td><a class="btn sm ghost" href="#/admin/product/${p.id}">تعديل</a></td></tr>`).join("")}</tbody></table><a class="btn sm" href="#/admin/product/new">+ منتج جديد</a>`}
+ else if(sec==="orders"){const {data}=await sb.from("orders").select("*, order_items(name_snapshot)").order("created_at",{ascending:false}).limit(100);
+  body=`<h2>الطلبات</h2><table class="t"><tbody>${(data||[]).map(o=>`<tr><td>${esc(o.order_number)}</td><td>${stAr(o.status)}</td><td>${money(o.total)}</td><td>${o.order_items.map(i=>esc(i.name_snapshot)).join("، ")}</td><td>${o.status==="pending"?`<button class="btn sm" data-pay="${o.id}" data-amt="${o.total}">تأكيد الدفع</button> <button class="btn sm ghost" data-cancel="${o.id}">إلغاء</button>`:o.status==="paid"?`<button class="btn sm ghost" data-refund="${o.id}">استرجاع</button>`:""}</td></tr>`).join("")}</tbody></table>`}
+ else if(sec==="customers"){const {data}=await sb.rpc("admin_customers");body=`<h2>العملاء</h2><table class="t"><tbody>${(data||[]).map(c=>`<tr><td dir="ltr">${esc(c.email)}</td><td>${esc(c.full_name||"")}</td><td>${esc(c.role)}</td><td>${c.orders} طلب</td></tr>`).join("")}</tbody></table>`}
+ else if(sec==="categories"){body=`<h2>التصنيفات</h2><table class="t"><tbody>${ST.cats.map(c=>`<tr><td>${esc(c.name_ar)}</td><td dir="ltr">${esc(c.slug)}</td></tr>`).join("")}</tbody></table>
+  <form id="catf" class="form"><label>الاسم<input type="text" name="n" required></label><label>المعرّف (إنجليزي)<input type="text" name="s" required dir="ltr" pattern="[a-z0-9]+(-[a-z0-9]+)*"></label><button class="btn sm">إضافة تصنيف</button></form>`}
+ else if(sec==="coupons"){const {data}=await sb.from("coupons").select("*");body=`<h2>الكوبونات</h2><table class="t"><tbody>${(data||[]).map(c=>`<tr><td dir="ltr">${esc(c.code)}</td><td>${esc(c.discount_type||"")} ${esc(c.discount_value??"")}</td></tr>`).join("")}</tbody></table><div class="notice">إنشاء الكوبونات من هذه الواجهة غير مبنيّ بعد.</div>`}
+ return layout(`<div class="page wrap"><h1>لوحة الإدارة</h1>${nav}${body}</div>`);
+}
+function bindAdmin(sec){
+ document.querySelectorAll("[data-pay]").forEach(b=>b.onclick=async()=>{const ref=prompt("مرجع التحويل (رقم العملية):");if(!ref)return;const prov=prompt("طريقة الدفع (مثال: bank_transfer):","bank_transfer");if(!prov)return;
+  const {error}=await sb.rpc("admin_confirm_payment",{p_order:b.dataset.pay,p_provider:prov,p_reference:ref,p_amount:Number(b.dataset.amt),p_currency:"SAR"});toast(error?em(error):"تم تأكيد الدفع",!!error);route()});
+ document.querySelectorAll("[data-cancel]").forEach(b=>b.onclick=async()=>{if(!confirm("إلغاء الطلب؟"))return;const {error}=await sb.rpc("admin_cancel_order",{p_order:b.dataset.cancel});toast(error?em(error):"أُلغي",!!error);route()});
+ document.querySelectorAll("[data-refund]").forEach(b=>b.onclick=async()=>{if(!confirm("استرجاع الطلب وإلغاء صلاحية التحميل؟"))return;const {error}=await sb.rpc("admin_refund_order",{p_order:b.dataset.refund});toast(error?em(error):"تم",!!error);route()});
+ const cf=$("#catf");if(cf)cf.onsubmit=async e=>{e.preventDefault();const {error}=await sb.from("categories").insert({name_ar:cf.n.value,slug:cf.s.value});if(error)return toast(em(error),1);await loadBase();route()};
+}
+async function AdminProduct(id){
+ if(!isAdmin())return layout('<div class="page wrap"><div class="empty"><b>للإدارة فقط</b></div></div>');
+ let p={status:"draft",product_type:"file",currency:"SAR"},file=null;
+ if(id!=="new"){const r=await sb.from("products").select("*").eq("id",id).maybeSingle();if(r.data)p=r.data;const f=await sb.from("product_files").select("*").eq("product_id",id).eq("is_primary",true).maybeSingle();file=f.data}
+ const opt=(arr,v)=>'<option value="">—</option>'+arr.map(x=>`<option value="${x.id}" ${v===x.id?"selected":""}>${esc(x.name_ar)}</option>`).join("");
+ return layout(`<div class="page wrap"><h1>${id==="new"?"منتج جديد":"تعديل المنتج"}</h1><form id="pf2" class="form">
+ <label>الاسم<input type="text" name="name_ar" required value="${esc(p.name_ar||"")}"></label><label>المعرّف (إنجليزي)<input type="text" name="slug" required dir="ltr" value="${esc(p.slug||"")}"></label>
+ <label>وصف مختصر<input type="text" name="short_description" value="${esc(p.short_description||"")}"></label><label>الوصف<textarea name="description">${esc(p.description||"")}</textarea></label>
+ <label>التصنيف<select name="category_id">${opt(ST.cats,p.category_id)}</select></label><label>الصف<select name="grade_id">${opt(ST.grades,p.grade_id)}</select></label><label>المادة<select name="subject_id">${opt(ST.subjects,p.subject_id)}</select></label>
+ <label>النوع<select name="product_type"><option value="file" ${p.product_type==="file"?"selected":""}>ملف</option><option value="presentation" ${p.product_type==="presentation"?"selected":""}>عرض تقديمي</option></select></label>
+ <label>السعر (ر.س، اتركه فارغاً إن لم يحدد)<input type="text" inputmode="decimal" name="price" dir="ltr" value="${p.price??""}"></label><label>سعر التخفيض<input type="text" inputmode="decimal" name="sale_price" dir="ltr" value="${p.sale_price??""}"></label>
+ <label>الحالة<select name="status">${["draft","coming_soon","published","archived"].map(s=>`<option value="${s}" ${p.status===s?"selected":""}>${stAr(s)}</option>`).join("")}</select></label>
+ <label>نوع الملف (مثل PDF)<input type="text" name="file_type" value="${esc(p.file_type||"")}"></label>
+ <label>صورة الغلاف (png/jpg/webp)<input type="file" name="cover" accept="image/png,image/jpeg,image/webp"></label>
+ <label>الملف الأصلي (خاص، لا يظهر للعامة) ${file?`<small>الحالي: ${esc(file.file_name)}</small>`:""}<input type="file" name="orig"></label>
+ <button class="btn">حفظ</button> <a class="btn ghost" href="#/admin/products">رجوع</a></form></div>`);
+}
+function bindAdminProduct(id){const f=$("#pf2");if(!f)return;f.onsubmit=async e=>{e.preventDefault();const b=f.querySelector("button.btn");b.disabled=true;
+ const num=v=>v===""||v==null?null:Number(v);
+ const row={name_ar:f.name_ar.value,slug:f.slug.value,short_description:f.short_description.value||null,description:f.description.value||null,category_id:f.category_id.value||null,grade_id:f.grade_id.value||null,subject_id:f.subject_id.value||null,product_type:f.product_type.value,price:num(f.price.value),sale_price:num(f.sale_price.value),status:f.status.value,file_type:f.file_type.value||null};
+ const cov=f.cover.files[0],orig=f.orig.files[0];
+ let pid=id;
+ let r=id==="new"?await sb.from("products").insert(row).select("id").single():await sb.from("products").update(row).eq("id",id).select("id").single();
+ if(r.error){b.disabled=false;return toast(em(r.error),1)}pid=r.data.id;
+ if(cov){const path=`covers/${pid}-${Date.now()}.${(cov.name.split(".").pop()||"png").toLowerCase()}`;const u=await sb.storage.from("public-assets").upload(path,cov,{upsert:true});if(u.error){b.disabled=false;return toast(em(u.error),1)}await sb.from("products").update({cover_path:path}).eq("id",pid)}
+ if(orig){const path=`${pid}/${Date.now()}-${orig.name.replace(/[^A-Za-z0-9._-]/g,"_")}`;const u=await sb.storage.from("product-files").upload(path,orig);if(u.error){b.disabled=false;return toast(em(u.error),1)}
+  await sb.from("product_files").delete().eq("product_id",pid).eq("is_primary",true);
+  const pf=await sb.from("product_files").insert({product_id:pid,storage_path:path,file_name:orig.name,mime_type:orig.type||null,size_bytes:orig.size,is_primary:true});if(pf.error){b.disabled=false;return toast(em(pf.error),1)}
+  await sb.from("products").update({file_size_bytes:orig.size}).eq("id",pid)}
+ toast("تم الحفظ");location.hash="#/admin/products"}}
+// ---------- router ----------
+async function route(){
+ const h=location.hash||"#/";const [pathRaw,qs]=h.slice(1).split("?");const q=Object.fromEntries(new URLSearchParams(qs||""));const seg=pathRaw.split("/").filter(Boolean);
+ const app=$("#app");app.innerHTML=layout('<div class="page wrap"><div class="empty">جارٍ التحميل…</div></div>');document.title="ROYA EDU | رؤى التعليمية";
+ let html,bind=()=>{};
+ try{
+  const k=seg[0]||"";
+  if(k==="")html=await Home();
+  else if(k==="catalog"){html=await Catalog(q);bind=bindCatalog}
+  else if(k==="product"){html=await Product(seg[1]);bind=()=>bindProduct(seg[1])}
+  else if(k==="cart"){html=await Cart();bind=bindCart}
+  else if(k==="checkout"){html=await Checkout();bind=bindCheckout}
+  else if(k==="order"){html=await Order(seg[1])}
+  else if(["login","register","reset"].includes(k)){html=await Auth(k,q);bind=()=>bindAuth(k,q)}
+  else if(k==="account"){html=await Account();bind=bindAccount}
+  else if(k==="library"){html=await Library();bind=bindLibrary}
+  else if(k==="wishlist")html=await Wishlist();
+  else if(k==="page")html=await Page(seg[1]);
+  else if(k==="admin"&&seg[1]==="product"){html=await AdminProduct(seg[2]);bind=()=>bindAdminProduct(seg[2])}
+  else if(k==="admin"){html=await Admin(seg[1]||"");bind=()=>bindAdmin(seg[1]||"")}
+  else html=layout('<div class="page wrap"><div class="empty"><b>الصفحة غير موجودة</b><a href="#/">الرئيسية</a></div></div>');
+ }catch(e){console.error(e);html=layout(`<div class="page wrap"><div class="notice">تعذّر تحميل الصفحة: ${esc(em(e))}</div></div>`)}
+ app.innerHTML=html;bind();window.scrollTo(0,0);
+}
+window.addEventListener("hashchange",route);
+sb.auth.onAuthStateChange((ev)=>{if(ev==="PASSWORD_RECOVERY"){const p=prompt("كلمة المرور الجديدة (8 أحرف على الأقل):");if(p&&p.length>=8)sb.auth.updateUser({password:p}).then(r=>toast(r.error?em(r.error):"تم تغيير كلمة المرور",!!r.error))}});
+(async()=>{await loadBase();await loadUser();route()})();
 })();
