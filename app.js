@@ -11,12 +11,12 @@ const NAV=[["#/","الرئيسية"],["#/teacher-files","ملفات المعلم
 function layout(inner,route){
  const cart=ls.get("cart").length,wl=ls.get("wish").length;
  return `<header class="top"><div class="wrap bar">
- <button class="ib burger" id="bg" aria-label="القائمة">☰</button>
+ <button class="ib burger" id="bg" aria-label="القائمة">${ico("menu")}</button>
  <a class="logo" href="#/"><img src="logo.svg" alt=""><span><b>ROYA EDU</b><small>${esc(S.brandAr)}</small></span></a>
  <nav class="main">${NAV.map(n=>`<a href="${n[0]}" class="${route===n[0]?'on':''}">${n[1]}</a>`).join("")}</nav><span class="sp"></span>
- <a class="ib" href="#/search" aria-label="بحث">🔍</a>
- <a class="ib" href="#/wishlist" aria-label="المفضلة">♡${wl?`<span class="n">${wl}</span>`:""}</a>
- <a class="ib" href="#/cart" aria-label="السلة">🛒${cart?`<span class="n">${cart}</span>`:""}</a>
+ <a class="ib" href="#/search" aria-label="بحث">${ico("search")}</a>
+ <a class="ib" href="#/wishlist" aria-label="المفضلة">${ico("heart")}${wl?`<span class="n">${wl}</span>`:""}</a>
+ <a class="ib" href="#/cart" aria-label="السلة">${ico("cart")}${cart?`<span class="n">${cart}</span>`:""}</a>
  <a class="btn sm" href="#/login">دخول</a></div>
  <div class="drawer" id="dr">${NAV.map(n=>`<a href="${n[0]}">${n[1]}</a>`).join("")}</div></header>
  <main>${inner}</main>
@@ -36,21 +36,23 @@ function pcard(p){
  <div class="price">${p.price!=null?money(p.price)+(p.oldPrice?`<s>${money(p.oldPrice)}</s>`:""):'<span style="font-weight:500;color:var(--muted);font-size:14px">السعر يُعلن عند النشر</span>'}</div></a>`;
 }
 const cards=l=>`<div class="grid">${l.join("")}</div>`;
-function catCards(list){return cards(list.map(c=>`<a class="card" href="#/teacher-files/${c.slug}"><div class="ic">${c.icon}</div><h3>${esc(c.name)}</h3><p>${countP(p=>p.category===c.slug)?countP(p=>p.category===c.slug)+" منتج":"قريباً"}</p></a>`))}
+function catCards(list){return cards(list.map(c=>`<a class="card" href="#/teacher-files/${c.slug}"><div class="ic">${ico(c.icon)}</div><h3>${esc(c.name)}</h3><p>${countP(p=>p.category===c.slug)?countP(p=>p.category===c.slug)+" منتج":"قريباً"}</p></a>`))}
 const countP=f=>D.products.filter(p=>visible(p)&&f(p)).length;
 const crumb=a=>`<div class="wrap crumb">${a.map(x=>x[0]?`<a href="${x[0]}">${x[1]}</a>`:x[1]).join(" / ")}</div>`;
 const page=(t,body,cr)=>(cr?crumb(cr):"")+`<div class="wrap page"><h1>${t}</h1>${body}</div>`;
 const prose=h=>`<div class="prose">${h}</div>`;
+const IC={clipboard:'<rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9 4h6v3H9zM9 12h6M9 16h4"/>',folder:'<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',book:'<path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h11"/>',pencil:'<path d="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3"/>',heal:'<path d="M12 21s-7-4.5-7-10a4 4 0 0 1 7-2.5A4 4 0 0 1 19 11c0 5.5-7 10-7 10zM12 9v5M9.5 11.5h5"/>',sprout:'<path d="M12 21v-9M12 12C12 8 9 6 5 6c0 4 2 6 7 6zM12 14c0-3 2-5 6-5 0 3-2 5-6 5z"/>',check:'<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 9l2 2 4-4M9 16h6"/>',chart:'<path d="M4 20V4M4 20h16M8 16v-4M12 16V8M16 16v-6"/>',users:'<circle cx="9" cy="8" r="3"/><path d="M3 20a6 6 0 0 1 12 0M16 5a3 3 0 0 1 0 6M18 14a6 6 0 0 1 3 6"/>',list:'<path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/>',calendar:'<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/>',school:'<path d="M3 10l9-6 9 6M5 10v10h14V10M10 20v-5h4v5"/>',chat:'<path d="M4 5h16v11H9l-5 4z"/>',compass:'<circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/>',masks:'<path d="M12 3l2.6 5.5 6 .8-4.4 4.2 1 6-5.2-2.9-5.2 2.9 1-6L3.4 9.3l6-.8z"/>',handshake:'<path d="M3 12l4-4 4 2 4-2 6 5-5 5-3-2-2 2-4-3zM3 12l3 4"/>',award:'<circle cx="12" cy="9" r="5"/><path d="M9 13l-2 8 5-3 5 3-2-8"/>',grad:'<path d="M2 9l10-5 10 5-10 5zM6 11.5V16c0 1.5 3 3 6 3s6-1.500 6-3v-4.500"/>',clip:'<path d="M20 11l-8 8a5 5 0 0 1-7-7l9-9a3.500 3.500 0 0 1 5 5l-9 9a2 2 0 0 1-3-3l8-8"/>',grid:'<rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><rect x="13" y="13" width="7" height="7" rx="1"/>',search:'<circle cx="11" cy="11" r="6"/><path d="M16 16l4 4"/>',heart:'<path d="M12 20s-8-5-8-11a4.500 4.500 0 0 1 8-2.800A4.500 4.500 0 0 1 20 9c0 6-8 11-8 11z"/>',cart:'<path d="M3 4h3l2 11h10l2-8H7M9 20h.01M17 20h.01"/>',menu:'<path d="M4 7h16M4 12h16M4 17h16"/>',slides:'<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M12 16v4M8 20h8"/>',box:'<path d="M3 8l9-5 9 5v8l-9 5-9-5zM3 8l9 5 9-5M12 13v8"/>'};
+const ico=(n,s=22)=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[n]||IC.grid}</svg>`;
 const P={};
 P.home=()=>{
  const pub=D.products.filter(p=>visible(p)),sold=D.products.filter(p=>p.sold>0);
  return `<section class="hero"><div class="wrap in"><div><h1>رؤى التعليمية... <em>موارد تصنع فرقاً</em> في يومك الدراسي</h1><p>${esc(S.heroText)}</p>
  <div class="btns"><a class="btn" href="#/teacher-files">اكتشف ملفات المعلمين</a><a class="btn alt" href="#/presentations">تصفح العروض التقديمية</a></div></div>
- <div class="hv"><div class="row"><span>📋</span><span>ملفات المعلمين<small>20 قسماً قابلاً للتوسعة</small></span></div><div class="row"><span>🖥️</span><span>عروض تقديمية<small>من الصف الأول إلى السادس</small></span></div><div class="row"><span>📦</span><span>باقات<small>قريباً</small></span></div></div></div></section>
+ <div class="hv"><div class="row"><span>${ico("clipboard",26)}</span><span>ملفات المعلمين<small>20 قسماً قابلاً للتوسعة</small></span></div><div class="row"><span>${ico("slides",26)}</span><span>عروض تقديمية<small>من الصف الأول إلى السادس</small></span></div><div class="row"><span>${ico("box",26)}</span><span>باقات<small>قريباً</small></span></div></div></div></section>
  <div class="wrap"><form class="search" data-search><input type="text" name="q" placeholder="ابحث عن ملف، سجل، عرض تقديمي، مادة أو درس..." aria-label="بحث"><button class="btn">بحث</button></form></div>
  <div class="wrap"><section class="blk"><div class="h2"><h2>ملفات المعلمين والمعلمات</h2><a href="#/teacher-files">عرض جميع الأقسام ←</a></div><p class="sub">ملفات مهنية وإدارية وتعليمية منظمة، تساعد على التوثيق والتخطيط والمتابعة.</p>${catCards(D.categories.filter(c=>c.active).slice(0,8))}</section>
  <section class="blk"><div class="h2"><h2>عروض تعليمية من الصف الأول إلى السادس</h2><a href="#/presentations">كل الصفوف ←</a></div><p class="sub">عروض تقديمية تربوية منظمة حسب الصف والمادة والوحدة والدرس.</p>
- ${cards(D.grades.filter(g=>g.active).map(g=>`<a class="card" href="#/presentations/${g.slug}"><div class="ic">🎓</div><h3>${esc(g.name)}</h3><p>${countP(p=>p.grade===g.slug)?countP(p=>p.grade===g.slug)+" عنصر":"قريباً"}</p></a>`))}</section>
+ ${cards(D.grades.filter(g=>g.active).map(g=>`<a class="card" href="#/presentations/${g.slug}"><div class="ic">${ico("grad")}</div><h3>${esc(g.name)}</h3><p>${countP(p=>p.grade===g.slug)?countP(p=>p.grade===g.slug)+" عنصر":"قريباً"}</p></a>`))}</section>
  ${S.sections.bestSellers?`<section class="blk"><div class="h2"><h2>الأكثر مبيعاً</h2></div>${sold.length?cards(sold.map(pcard)):empty("لا توجد بيانات مبيعات بعد","تظهر هنا المنتجات بناءً على مبيعات فعلية فقط.")}</section>`:""}
  ${S.sections.newProducts?`<section class="blk"><div class="h2"><h2>قيد الإعداد</h2><a href="#/new">الكل ←</a></div><p class="sub">دروس منشورة كمقاطع على <a href="${S.tiktok}" target="_blank" rel="noopener" style="color:var(--indigo)">حساب منارة الإبداع</a>، وحزم العرض القابلة للتحميل قيد التجهيز.</p>${pub.length?cards(pub.slice(0,4).map(pcard)):empty("لا منتجات بعد")}</section>`:""}
  ${S.sections.bundles?`<section class="blk"><div class="h2"><h2>الباقات</h2><a href="#/bundles">الكل ←</a></div>${D.bundles.length?"":empty("الباقات قريباً","نجهز باقات تجمع الملفات والعروض بسعر موحد.")}</section>`:""}
@@ -62,7 +64,7 @@ P.teacher=slug=>{
  return page(esc(c.name),l.length?cards(l.map(pcard)):empty("لا توجد منتجات في هذا القسم بعد","نضيف الملفات تباعاً. يمكنك تصفح بقية الأقسام."),[["#/","الرئيسية"],["#/teacher-files","ملفات المعلمين"],[0,esc(c.name)]]);
 };
 P.pres=(g,s)=>{
- if(!g)return page("العروض التقديمية",`<p class="sub">اختر الصف ثم المادة.</p>`+cards(D.grades.filter(x=>x.active).map(x=>`<a class="card" href="#/presentations/${x.slug}"><div class="ic">🎓</div><h3>${esc(x.name)}</h3></a>`)),[["#/","الرئيسية"],[0,"العروض"]]);
+ if(!g)return page("العروض التقديمية",`<p class="sub">اختر الصف ثم المادة.</p>`+cards(D.grades.filter(x=>x.active).map(x=>`<a class="card" href="#/presentations/${x.slug}"><div class="ic">${ico("grad")}</div><h3>${esc(x.name)}</h3></a>`)),[["#/","الرئيسية"],[0,"العروض"]]);
  const G=grade(g);if(!G)return P.nf();
  if(!s)return page(esc(G.name),`<p class="sub">المواد</p>`+cards(D.subjects.filter(x=>x.active).map(x=>`<a class="card" href="#/presentations/${g}/${x.slug}"><h3>${esc(x.name)}</h3><p>${countP(p=>p.grade===g&&p.subject===x.slug)||"قريباً"}</p></a>`)),[["#/","الرئيسية"],["#/presentations","العروض"],[0,esc(G.name)]]);
  const Sb=subj(s);if(!Sb)return P.nf();const l=D.products.filter(p=>visible(p)&&p.grade===g&&p.subject===s);
@@ -75,7 +77,7 @@ P.product=slug=>{
  <div><span class="tag ${can?"ok":"soon"}">${can?"متاح":"قريباً"}</span><h1>${esc(p.title)}</h1><p>${esc(p.description)}</p>
  <div class="price">${can?money(p.price):"السعر يُعلن عند النشر"}</div>
  <div class="meta"><div><small>الصف</small>${esc(g?g.name:"-")}</div><div><small>المادة</small>${esc(s?s.name:"-")}</div><div><small>نوع الملف</small>${esc(p.fileType)}</div><div><small>قابل للتعديل</small>${p.editable?"نعم":"لا"}</div></div>
- <div class="btns">${can?`<button class="btn" data-add="${p.slug}">أضف إلى السلة</button>`:`<button class="btn" disabled>غير متاح للشراء بعد</button>`}<button class="btn alt" data-wish="${p.slug}">${inW?"♥ في المفضلة":"♡ المفضلة"}</button></div>
+ <div class="btns">${can?`<button class="btn" data-add="${p.slug}">أضف إلى السلة</button>`:`<button class="btn" disabled>غير متاح للشراء بعد</button>`}<button class="btn alt" data-wish="${p.slug}">${ico("heart",16)} ${inW?"في المفضلة":"المفضلة"}</button></div>
  ${can?"":`<div class="notice">هذا العرض لم يُنشر للبيع بعد: لا يوجد ملف مرفوع ولا سعر معتمد. تُفعَّل الإضافة إلى السلة تلقائياً عند نشره بسعر.</div>`}</div></div></div>`;
 };
 P.list=(t,sub,l,e)=>page(t,`<p class="sub">${sub}</p>`+(l.length?cards(l.map(pcard)):empty(e[0],e[1])),[["#/","الرئيسية"],[0,t]]);
@@ -90,7 +92,7 @@ P.search=q=>{
   (r.length?`<h3>المنتجات (${r.length})</h3>`+cards(r.map(pcard)):(cm.length?"":empty("لا نتائج لـ «"+esc(q)+"»","جرّب كلمة أخرى أو تصفح الأقسام."))))
  );
 };
-P.wish=()=>{const l=ls.get("wish").map(s=>D.products.find(p=>p.slug===s)).filter(Boolean);return page("المفضلة",l.length?cards(l.map(pcard))+`<p class="sub">المفضلة محفوظة على هذا الجهاز فقط حتى يتوفر الحساب.</p>`:empty("المفضلة فارغة","اضغط ♡ في صفحة أي منتج لحفظه هنا."),[["#/","الرئيسية"],[0,"المفضلة"]])};
+P.wish=()=>{const l=ls.get("wish").map(s=>D.products.find(p=>p.slug===s)).filter(Boolean);return page("المفضلة",l.length?cards(l.map(pcard))+`<p class="sub">المفضلة محفوظة على هذا الجهاز فقط حتى يتوفر الحساب.</p>`:empty("المفضلة فارغة","اضغط زر المفضلة في صفحة أي منتج لحفظه هنا."),[["#/","الرئيسية"],[0,"المفضلة"]])};
 P.cart=()=>{
  const l=ls.get("cart").map(s=>D.products.find(p=>p.slug===s)).filter(p=>p&&sellable(p));
  if(!l.length)return page("السلة",empty("السلة فارغة","المنتجات المنشورة بسعر فقط يمكن إضافتها."),[["#/","الرئيسية"],[0,"السلة"]]);
