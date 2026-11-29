@@ -6,7 +6,8 @@ const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 const money=(n,c)=>Number(n).toLocaleString("ar-SA")+" "+(c||"ر.س");
 const ST={user:null,profile:null,cats:[],grades:[],subjects:[],cartN:0,wish:new Set()};
 const ERR={auth_required:"سجّل الدخول أولاً",cart_empty:"السلة فارغة",rate_limited:"محاولات كثيرة، حاول لاحقاً",not_entitled:"لا تملك صلاحية تحميل هذا الملف",file_unavailable:"الملف غير متوفر حالياً",limit_reached:"وصلت إلى الحد الأقصى للتحميل",account_suspended:"الحساب موقوف","Invalid login credentials":"البريد أو كلمة المرور غير صحيحة","User already registered":"هذا البريد مسجّل مسبقاً","Email not confirmed":"لم يتم تأكيد البريد بعد"};
-const em=e=>{const m=(e&&e.message)||String(e);for(const k in ERR)if(m.includes(k))return ERR[k];if(m.startsWith("already_owned"))return "تملك بعض هذه الملفات بالفعل: "+m.split(":")[1];return m};
+const GEN={"duplicate key":"هذه القيمة مستخدمة مسبقاً","violates row-level security":"ليست لديك صلاحية لهذا الإجراء","permission denied":"ليست لديك صلاحية لهذا الإجراء","forbidden":"ليست لديك صلاحية لهذا الإجراء","amount_mismatch":"المبلغ لا يطابق قيمة الطلب","violates check constraint":"قيمة غير صالحة في أحد الحقول","published product needs a price":"لا يمكن نشر منتج بدون سعر","Failed to fetch":"تعذّر الاتصال بالخادم، تحقق من الإنترنت","JWT":"انتهت الجلسة، سجّل الدخول من جديد","Password should be":"كلمة المرور قصيرة (8 أحرف على الأقل)","rate limit":"محاولات كثيرة، حاول بعد قليل"};
+const em=e=>{const m=(e&&e.message)||String(e);for(const k in ERR)if(m.includes(k))return ERR[k];for(const k in GEN)if(m.includes(k))return GEN[k];if(m.startsWith("already_owned"))return "تملك بعض هذه الملفات بالفعل: "+m.split(":")[1];return m};
 const I={home:'<path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',cart:'<circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.6 12.4a1 1 0 0 0 1 .8h8.8a1 1 0 0 0 1-.8L20 7H6"/>',user:'<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>',heart:'<path d="M12 21s-8-5.2-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.800-8 11-8 11z"/>',search:'<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/>',menu:'<path d="M3 6h18M3 12h18M3 18h18"/>'};
 const ic=n=>`<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[n]||""}</svg>`;
 const pubUrl=p=>p?sb.storage.from("public-assets").getPublicUrl(p).data.publicUrl:null;
@@ -25,7 +26,7 @@ async function loadUser(){
   ST.profile=p.data;ST.cartN=ci.count||0;ST.wish=new Set((w.data||[]).map(x=>x.product_id));
  }
 }
-const NAV=[["#/","الرئيسية"],["#/bundles","الباقات"],["#/catalog","المتجر"],["#/catalog?type=presentation","العروض التقديمية"],["#/catalog?cat=teacher-files","ملفات المعلمين"]];
+const NAV=[["#/","الرئيسية"],["#/browse","تصفح حسب الصف"],["#/bundles","الباقات"],["#/catalog","المتجر"],["#/catalog?type=presentation","العروض التقديمية"],["#/catalog?cat=teacher-files","ملفات المعلمين"]];
 function layout(inner,sec){
  const u=ST.user;
  return `<a class="skip" href="#main">تخطي إلى المحتوى</a><header class="top"><div class="wrap bar"><a class="logo" href="#/"><img src="logo.svg" alt=""><span><b>ROYA EDU</b><small>رؤى التعليمية</small></span></a>
@@ -106,6 +107,14 @@ async function Bundles(){
 function bindBundles(){document.querySelectorAll("[data-bun]").forEach(b=>b.onclick=async()=>{if(!ST.user){location.hash="#/login";return}
  const {data:cid,error:e1}=await sb.rpc("ensure_cart");if(e1)return toast(em(e1),1);const {error}=await sb.from("cart_items").insert({cart_id:cid,bundle_id:b.dataset.bun});
  if(error&&!/duplicate/.test(error.message))return toast(em(error),1);await loadUser();toast("أُضيفت إلى السلة");route()})}
+async function Browse(q){
+ const [ls,ps]=await Promise.all([sb.from("lessons").select("*").eq("is_active",true).order("sort_order"),sb.from("products").select("id,slug,name_ar,lesson_id,status,price")]);
+ const L=ls.data||[],P=ps.data||[];const G=ST.grades.filter(g=>!q.grade||g.slug===q.grade);
+ const blocks=G.map(g=>{const subs=ST.subjects.map(sj=>{const lessons=L.filter(l=>l.grade_id===g.id&&l.subject_id===sj.id);if(!lessons.length)return "";
+  return `<h3>${esc(sj.name_ar)}</h3><ul class="lst">${lessons.map(l=>{const p=P.find(x=>x.lesson_id===l.id);return `<li>${esc(l.name_ar)} ${p?`<a href="#/product/${esc(p.slug)}">عرض المنتج${p.status==="coming_soon"?" (قريباً)":""}</a>`:'<span class="sub">بلا منتج بعد</span>'}</li>`}).join("")}</ul>`}).join("");
+  return subs?`<section class="blk"><div class="h2"><h2>${esc(g.name_ar)}</h2></div>${subs}</section>`:""}).join("");
+ return layout(`<div class="page wrap"><h1>تصفح حسب الصف والمادة</h1><div class="btns">${ST.grades.map(g=>`<a class="btn sm ${q.grade===g.slug?"":"ghost"}" href="#/browse?grade=${esc(g.slug)}">${esc(g.name_ar)}</a>`).join("")}<a class="btn sm ghost" href="#/browse">الكل</a></div>${blocks||'<div class="empty"><b>لا توجد دروس في هذا الصف بعد</b></div>'}</div>`);
+}
 async function Cart(){
  if(!ST.user)return layout('<div class="page wrap"><div class="empty"><b>سجّل الدخول لعرض السلة</b><a class="btn" href="#/login?next=%23%2Fcart">دخول</a></div></div>');
  const {data:calc,error}=await sb.rpc("preview_cart",{p_coupon:null});
@@ -172,24 +181,26 @@ async function Page(k){
  return layout(`<div class="page wrap prose"><h1>${T[0]}</h1><p>${T[1]}</p></div>`);
 }
 // ---------- admin ----------
+const SL={revenue:"الإيرادات (ر.س)",orders_total:"إجمالي الطلبات",orders_pending:"بانتظار الدفع",orders_paid:"مدفوعة",customers:"العملاء",products_published:"منتجات منشورة",products_total:"إجمالي المنتجات",downloads:"التحميلات",recent_orders:"آخر الطلبات",best_products:"الأكثر مبيعاً",category_perf:"أداء التصنيفات"};
+function statsView(d){const rows=Object.entries(d||{}).filter(([k,v])=>typeof v!=="object"||v===null);const comp=Object.entries(d||{}).filter(([k,v])=>v&&typeof v==="object");
+ return `<div class="grid">${rows.map(([k,v])=>`<div class="card"><div class="sub">${esc(SL[k]||k)}</div><h3>${esc(v??0)}</h3></div>`).join("")}</div>`+comp.map(([k,v])=>`<h3>${esc(SL[k]||k)}</h3><table class="t"><tbody>${(Array.isArray(v)?v:Object.entries(v).map(([a,b])=>({[a]:b}))).map(r=>`<tr>${Object.values(r).map(x=>`<td>${esc(typeof x==="object"?JSON.stringify(x):x)}</td>`).join("")}</tr>`).join("")||"<tr><td>لا بيانات بعد</td></tr>"}</tbody></table>`).join("")}
 async function Admin(sec){
  if(!isAdmin())return layout('<div class="page wrap"><div class="empty"><b>هذه الصفحة للإدارة فقط</b></div></div>');
  const tabs=[["","الملخص"],["products","المنتجات"],["orders","الطلبات"],["customers","العملاء"],["categories","التصنيفات"],["grades","الصفوف"],["subjects","المواد"],["units","الوحدات"],["lessons","الدروس"],["bundles","الباقات"],["coupons","الكوبونات"],["settings","الإعدادات"]];
  const nav=`<div class="btns">${tabs.map(t=>`<a class="btn sm ${sec===t[0]?"":"ghost"}" href="#/admin${t[0]?"/"+t[0]:""}">${t[1]}</a>`).join("")}</div>`;
  let body="";
- if(sec===""){const {data,error}=await sb.rpc("admin_stats");body=error?esc(em(error)):`<pre dir="ltr">${esc(JSON.stringify(data,null,2))}</pre>`}
+ if(sec===""){const {data,error}=await sb.rpc("admin_stats");body=error?esc(em(error)):statsView(data)}
  else if(sec==="products"){const {data}=await sb.from("products").select("*").order("created_at",{ascending:false});
   body=`<h2>المنتجات</h2><table class="t"><tbody>${(data||[]).map(p=>`<tr><td>${esc(p.name_ar)}</td><td>${stAr(p.status)}</td><td>${p.price==null?"بلا سعر":money(p.price)}</td><td><a class="btn sm ghost" href="#/admin/product/${p.id}">تعديل</a></td></tr>`).join("")}</tbody></table><a class="btn sm" href="#/admin/product/new">+ منتج جديد</a>`}
  else if(sec==="orders"){const {data}=await sb.from("orders").select("*, order_items(name_snapshot)").order("created_at",{ascending:false}).limit(100);
-  body=`<h2>الطلبات</h2><table class="t"><tbody>${(data||[]).map(o=>`<tr><td>${esc(o.order_number)}</td><td>${stAr(o.status)}</td><td>${money(o.total)}</td><td>${o.order_items.map(i=>esc(i.name_snapshot)).join("، ")}</td><td>${o.status==="pending"?`<button class="btn sm" data-pay="${o.id}" data-amt="${o.total}">تأكيد الدفع</button> <button class="btn sm ghost" data-cancel="${o.id}">إلغاء</button>`:o.status==="paid"?`<button class="btn sm ghost" data-refund="${o.id}">استرجاع</button>`:""}</td></tr>`).join("")}</tbody></table>`}
+  body=`<h2>الطلبات</h2><table class="t"><tbody>${(data||[]).map(o=>`<tr><td>${esc(o.order_number)}</td><td>${stAr(o.status)}</td><td>${money(o.total)}</td><td>${o.order_items.map(i=>esc(i.name_snapshot)).join("، ")}</td><td>${o.status==="pending"?`<details><summary class="btn sm">تأكيد الدفع</summary><form class="form payf" data-pay="${o.id}" data-amt="${o.total}"><label>طريقة الدفع<input type="text" name="prov" value="bank_transfer" dir="ltr" required></label><label>مرجع التحويل (رقم العملية)<input type="text" name="ref" dir="ltr" required></label><p>المبلغ المؤكَّد: <b>${money(o.total)}</b></p><button class="btn sm">تأكيد استلام المبلغ</button></form></details> <button class="btn sm ghost" data-cancel="${o.id}">إلغاء</button>`:o.status==="paid"?`<button class="btn sm ghost" data-refund="${o.id}">استرجاع</button>`:""}</td></tr>`).join("")}</tbody></table>`}
  else if(sec==="customers"){const {data}=await sb.rpc("admin_customers");body=`<h2>العملاء</h2><table class="t"><tbody>${(data||[]).map(c=>`<tr><td dir="ltr">${esc(c.email)}</td><td>${esc(c.full_name||"")}</td><td>${esc(c.role)}</td><td>${c.orders} طلب</td></tr>`).join("")}</tbody></table>`}
  else if(CRUD[sec]){body=await crudList(sec)}
  else if(sec==="settings"){body=await settingsView()}
  return layout(`<div class="page wrap"><h1>لوحة الإدارة</h1>${nav}${body}</div>`);
 }
 function bindAdmin(sec){
- document.querySelectorAll("[data-pay]").forEach(b=>b.onclick=async()=>{const ref=prompt("مرجع التحويل (رقم العملية):");if(!ref)return;const prov=prompt("طريقة الدفع (مثال: bank_transfer):","bank_transfer");if(!prov)return;
-  const {error}=await sb.rpc("admin_confirm_payment",{p_order:b.dataset.pay,p_provider:prov,p_reference:ref,p_amount:Number(b.dataset.amt),p_currency:"SAR"});toast(error?em(error):"تم تأكيد الدفع",!!error);route()});
+ document.querySelectorAll("form[data-pay]").forEach(f=>f.onsubmit=async e=>{e.preventDefault();const {error}=await sb.rpc("admin_confirm_payment",{p_order:f.dataset.pay,p_provider:f.prov.value.trim(),p_reference:f.ref.value.trim(),p_amount:Number(f.dataset.amt),p_currency:"SAR"});toast(error?em(error):"تم تأكيد الدفع",!!error);route()});
  document.querySelectorAll("[data-cancel]").forEach(b=>b.onclick=async()=>{if(!confirm("إلغاء الطلب؟"))return;const {error}=await sb.rpc("admin_cancel_order",{p_order:b.dataset.cancel});toast(error?em(error):"أُلغي",!!error);route()});
  document.querySelectorAll("[data-refund]").forEach(b=>b.onclick=async()=>{if(!confirm("استرجاع الطلب وإلغاء صلاحية التحميل؟"))return;const {error}=await sb.rpc("admin_refund_order",{p_order:b.dataset.refund});toast(error?em(error):"تم",!!error);route()});
  bindCrud(sec);bindSettings();
@@ -286,6 +297,7 @@ async function route(){
   else if(k==="catalog"){html=await Catalog(q);bind=bindCatalog}
   else if(k==="product"){html=await Product(seg[1]);bind=()=>bindProduct(seg[1])}
   else if(k==="bundles"){html=await Bundles();bind=bindBundles}
+  else if(k==="browse")html=await Browse(q);
   else if(k==="cart"){html=await Cart();bind=bindCart}
   else if(k==="checkout"){html=await Checkout();bind=bindCheckout}
   else if(k==="order"){html=await Order(seg[1])}
