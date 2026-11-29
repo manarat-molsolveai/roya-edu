@@ -25,7 +25,7 @@ async function loadUser(){
   ST.profile=p.data;ST.cartN=ci.count||0;ST.wish=new Set((w.data||[]).map(x=>x.product_id));
  }
 }
-const NAV=[["#/","الرئيسية"],["#/catalog","المتجر"],["#/catalog?type=presentation","العروض التقديمية"],["#/catalog?cat=teacher-files","ملفات المعلمين"]];
+const NAV=[["#/","الرئيسية"],["#/bundles","الباقات"],["#/catalog","المتجر"],["#/catalog?type=presentation","العروض التقديمية"],["#/catalog?cat=teacher-files","ملفات المعلمين"]];
 function layout(inner,sec){
  const u=ST.user;
  return `<a class="skip" href="#main">تخطي إلى المحتوى</a><header class="top"><div class="wrap bar"><a class="logo" href="#/"><img src="logo.svg" alt=""><span><b>ROYA EDU</b><small>رؤى التعليمية</small></span></a>
@@ -99,14 +99,21 @@ function bindProduct(slug){
    if(ST.wish.has(p.id))await sb.from("wishlist_items").delete().eq("product_id",p.id);else await sb.from("wishlist_items").insert({user_id:ST.user.id,product_id:p.id});
    await loadUser();route()};});
 }
+async function Bundles(){
+ const {data}=await sb.from("bundles").select("*, bundle_items(product_id)").eq("status","published").order("created_at",{ascending:false});
+ return layout(`<div class="page wrap"><h1>الباقات</h1>${(data&&data.length)?`<div class="grid">${data.map(b=>`<div class="card"><h3>${esc(b.name_ar)}</h3><p class="sub">${esc(b.description||"")}</p><div class="meta">${b.bundle_items.length} ملفات</div>${b.price!=null?`<div class="price">${money(b.price,b.currency)}</div><button class="btn sm" data-bun="${b.id}">أضف إلى السلة</button>`:'<span class="tag soon">قريباً</span>'}</div>`).join("")}</div>`:'<div class="empty"><b>لا توجد باقات بعد</b></div>'}</div>`);
+}
+function bindBundles(){document.querySelectorAll("[data-bun]").forEach(b=>b.onclick=async()=>{if(!ST.user){location.hash="#/login";return}
+ const {data:cid,error:e1}=await sb.rpc("ensure_cart");if(e1)return toast(em(e1),1);const {error}=await sb.from("cart_items").insert({cart_id:cid,bundle_id:b.dataset.bun});
+ if(error&&!/duplicate/.test(error.message))return toast(em(error),1);await loadUser();toast("أُضيفت إلى السلة");route()})}
 async function Cart(){
  if(!ST.user)return layout('<div class="page wrap"><div class="empty"><b>سجّل الدخول لعرض السلة</b><a class="btn" href="#/login?next=%23%2Fcart">دخول</a></div></div>');
  const {data:calc,error}=await sb.rpc("preview_cart",{p_coupon:null});
  const items=(calc&&calc.items)||[];
- return layout(`<div class="page wrap"><h1>السلة</h1>${error?`<div class="notice">${esc(em(error))}</div>`:""}${items.length?`<table class="t"><thead><tr><th>المنتج</th><th>السعر</th><th></th></tr></thead><tbody>${items.map(i=>`<tr><td>${esc(i.name)}</td><td>${money(i.price)}</td><td><button class="btn sm ghost" data-rm="${esc(i.id)}">حذف</button></td></tr>`).join("")}</tbody></table>
+ return layout(`<div class="page wrap"><h1>السلة</h1>${error?`<div class="notice">${esc(em(error))}</div>`:""}${items.length?`<table class="t"><thead><tr><th>المنتج</th><th>السعر</th><th></th></tr></thead><tbody>${items.map(i=>`<tr><td>${esc(i.name)}</td><td>${money(i.price)}</td><td><button class="btn sm ghost" data-rm="${esc(i.id)}" data-kind="${esc(i.kind)}">حذف</button></td></tr>`).join("")}</tbody></table>
  <p><b>الإجمالي: ${money(calc.total)}</b></p><a class="btn" href="#/checkout">متابعة الطلب</a>`:'<div class="empty"><b>السلة فارغة</b><a href="#/catalog">تصفح المتجر</a></div>'}</div>`);
 }
-function bindCart(){document.querySelectorAll("[data-rm]").forEach(b=>b.onclick=async()=>{await sb.from("cart_items").delete().eq("product_id",b.dataset.rm);await loadUser();route()})}
+function bindCart(){document.querySelectorAll("[data-rm]").forEach(b=>b.onclick=async()=>{await sb.from("cart_items").delete().eq(b.dataset.kind==="bundle"?"bundle_id":"product_id",b.dataset.rm);await loadUser();route()})}
 async function Checkout(){
  if(!ST.user)return layout('<div class="page wrap"><div class="empty"><b>سجّل الدخول أولاً</b><a class="btn" href="#/login?next=%23%2Fcheckout">دخول</a></div></div>');
  const {data:calc}=await sb.rpc("preview_cart",{p_coupon:null});const items=(calc&&calc.items)||[];
@@ -167,7 +174,7 @@ async function Page(k){
 // ---------- admin ----------
 async function Admin(sec){
  if(!isAdmin())return layout('<div class="page wrap"><div class="empty"><b>هذه الصفحة للإدارة فقط</b></div></div>');
- const tabs=[["","الملخص"],["products","المنتجات"],["orders","الطلبات"],["customers","العملاء"],["categories","التصنيفات"],["coupons","الكوبونات"]];
+ const tabs=[["","الملخص"],["products","المنتجات"],["orders","الطلبات"],["customers","العملاء"],["categories","التصنيفات"],["grades","الصفوف"],["subjects","المواد"],["units","الوحدات"],["lessons","الدروس"],["bundles","الباقات"],["coupons","الكوبونات"],["settings","الإعدادات"]];
  const nav=`<div class="btns">${tabs.map(t=>`<a class="btn sm ${sec===t[0]?"":"ghost"}" href="#/admin${t[0]?"/"+t[0]:""}">${t[1]}</a>`).join("")}</div>`;
  let body="";
  if(sec===""){const {data,error}=await sb.rpc("admin_stats");body=error?esc(em(error)):`<pre dir="ltr">${esc(JSON.stringify(data,null,2))}</pre>`}
@@ -176,9 +183,8 @@ async function Admin(sec){
  else if(sec==="orders"){const {data}=await sb.from("orders").select("*, order_items(name_snapshot)").order("created_at",{ascending:false}).limit(100);
   body=`<h2>الطلبات</h2><table class="t"><tbody>${(data||[]).map(o=>`<tr><td>${esc(o.order_number)}</td><td>${stAr(o.status)}</td><td>${money(o.total)}</td><td>${o.order_items.map(i=>esc(i.name_snapshot)).join("، ")}</td><td>${o.status==="pending"?`<button class="btn sm" data-pay="${o.id}" data-amt="${o.total}">تأكيد الدفع</button> <button class="btn sm ghost" data-cancel="${o.id}">إلغاء</button>`:o.status==="paid"?`<button class="btn sm ghost" data-refund="${o.id}">استرجاع</button>`:""}</td></tr>`).join("")}</tbody></table>`}
  else if(sec==="customers"){const {data}=await sb.rpc("admin_customers");body=`<h2>العملاء</h2><table class="t"><tbody>${(data||[]).map(c=>`<tr><td dir="ltr">${esc(c.email)}</td><td>${esc(c.full_name||"")}</td><td>${esc(c.role)}</td><td>${c.orders} طلب</td></tr>`).join("")}</tbody></table>`}
- else if(sec==="categories"){body=`<h2>التصنيفات</h2><table class="t"><tbody>${ST.cats.map(c=>`<tr><td>${esc(c.name_ar)}</td><td dir="ltr">${esc(c.slug)}</td></tr>`).join("")}</tbody></table>
-  <form id="catf" class="form"><label>الاسم<input type="text" name="n" required></label><label>المعرّف (إنجليزي)<input type="text" name="s" required dir="ltr" pattern="[a-z0-9]+(-[a-z0-9]+)*"></label><button class="btn sm">إضافة تصنيف</button></form>`}
- else if(sec==="coupons"){const {data}=await sb.from("coupons").select("*");body=`<h2>الكوبونات</h2><table class="t"><tbody>${(data||[]).map(c=>`<tr><td dir="ltr">${esc(c.code)}</td><td>${esc(c.discount_type||"")} ${esc(c.discount_value??"")}</td></tr>`).join("")}</tbody></table><div class="notice">إنشاء الكوبونات من هذه الواجهة غير مبنيّ بعد.</div>`}
+ else if(CRUD[sec]){body=await crudList(sec)}
+ else if(sec==="settings"){body=await settingsView()}
  return layout(`<div class="page wrap"><h1>لوحة الإدارة</h1>${nav}${body}</div>`);
 }
 function bindAdmin(sec){
@@ -186,8 +192,59 @@ function bindAdmin(sec){
   const {error}=await sb.rpc("admin_confirm_payment",{p_order:b.dataset.pay,p_provider:prov,p_reference:ref,p_amount:Number(b.dataset.amt),p_currency:"SAR"});toast(error?em(error):"تم تأكيد الدفع",!!error);route()});
  document.querySelectorAll("[data-cancel]").forEach(b=>b.onclick=async()=>{if(!confirm("إلغاء الطلب؟"))return;const {error}=await sb.rpc("admin_cancel_order",{p_order:b.dataset.cancel});toast(error?em(error):"أُلغي",!!error);route()});
  document.querySelectorAll("[data-refund]").forEach(b=>b.onclick=async()=>{if(!confirm("استرجاع الطلب وإلغاء صلاحية التحميل؟"))return;const {error}=await sb.rpc("admin_refund_order",{p_order:b.dataset.refund});toast(error?em(error):"تم",!!error);route()});
- const cf=$("#catf");if(cf)cf.onsubmit=async e=>{e.preventDefault();const {error}=await sb.from("categories").insert({name_ar:cf.n.value,slug:cf.s.value});if(error)return toast(em(error),1);await loadBase();route()};
+ bindCrud(sec);bindSettings();
 }
+
+const SLUG={name:"slug",label:"المعرّف (إنجليزي)",t:"slug"};
+const CRUD={
+ categories:{table:"categories",title:"التصنيفات",label:"name_ar",f:[{name:"name_ar",label:"الاسم",t:"text",req:1},SLUG,{name:"name_en",label:"الاسم بالإنجليزية",t:"text"},{name:"description",label:"الوصف",t:"area"},{name:"parent_id",label:"التصنيف الأب",t:"sel",src:"categories"},{name:"sort_order",label:"الترتيب",t:"int"},{name:"is_active",label:"فعّال",t:"bool"}]},
+ grades:{table:"grades",title:"الصفوف",label:"name_ar",f:[{name:"name_ar",label:"الاسم",t:"text",req:1},SLUG,{name:"description",label:"الوصف",t:"area"},{name:"sort_order",label:"الترتيب",t:"int"},{name:"is_active",label:"فعّال",t:"bool"}]},
+ subjects:{table:"subjects",title:"المواد",label:"name_ar",f:[{name:"name_ar",label:"الاسم",t:"text",req:1},SLUG,{name:"description",label:"الوصف",t:"area"},{name:"sort_order",label:"الترتيب",t:"int"},{name:"is_active",label:"فعّال",t:"bool"}]},
+ units:{table:"units",title:"الوحدات",label:"name_ar",f:[{name:"name_ar",label:"الاسم",t:"text",req:1},SLUG,{name:"grade_id",label:"الصف",t:"sel",src:"grades",req:1},{name:"subject_id",label:"المادة",t:"sel",src:"subjects",req:1},{name:"sort_order",label:"الترتيب",t:"int"},{name:"is_active",label:"فعّال",t:"bool"}]},
+ lessons:{table:"lessons",title:"الدروس",label:"name_ar",f:[{name:"name_ar",label:"الاسم",t:"text",req:1},SLUG,{name:"grade_id",label:"الصف",t:"sel",src:"grades",req:1},{name:"subject_id",label:"المادة",t:"sel",src:"subjects",req:1},{name:"unit_id",label:"الوحدة",t:"sel",src:"units"},{name:"sort_order",label:"الترتيب",t:"int"},{name:"is_active",label:"فعّال",t:"bool"}]},
+ bundles:{table:"bundles",title:"الباقات",label:"name_ar",items:1,f:[{name:"name_ar",label:"الاسم",t:"text",req:1},SLUG,{name:"description",label:"الوصف",t:"area"},{name:"price",label:"السعر (ر.س)",t:"num"},{name:"discount_note",label:"ملاحظة الخصم",t:"text"},{name:"status",label:"الحالة",t:"enum",opts:["draft","published","archived"]}]},
+ coupons:{table:"coupons",title:"الكوبونات",label:"code",f:[{name:"code",label:"الكود (أحرف كبيرة)",t:"code",req:1},{name:"discount_type",label:"النوع",t:"enum",opts:["percent","fixed"]},{name:"discount_value",label:"القيمة",t:"num",req:1},{name:"max_uses",label:"أقصى استخدام",t:"int"},{name:"per_user_limit",label:"حد لكل مستخدم",t:"int"},{name:"min_purchase",label:"حد أدنى للشراء",t:"num"},{name:"is_active",label:"فعّال",t:"bool"}]}
+};
+const srcCache={};
+async function srcOpts(t){const {data}=await sb.from(t).select("id,name_ar").order("name_ar");return data||[]}
+async function crudList(sec){
+ const C=CRUD[sec];const q=new URLSearchParams((location.hash.split("?")[1])||"");const eid=q.get("id");
+ const {data}=await sb.from(C.table).select("*").order("created_at",{ascending:false});
+ let row=eid&&eid!=="new"?(data||[]).find(x=>x.id===eid):null;
+ const srcs={};for(const f of C.f)if(f.t==="sel")srcs[f.src]=srcs[f.src]||await srcOpts(f.src);
+ let prods=[],sel=new Set();
+ if(C.items){const r=await sb.from("products").select("id,name_ar").order("name_ar");prods=r.data||[];if(row){const bi=await sb.from("bundle_items").select("product_id").eq("bundle_id",row.id);sel=new Set((bi.data||[]).map(x=>x.product_id))}}
+ let form="";
+ if(eid){const v=row||{};
+  form=`<form id="crf" class="form" data-sec="${sec}" data-id="${row?row.id:""}"><h3>${row?"تعديل":"إضافة"}</h3>`+C.f.map(f=>{const val=v[f.name];
+   if(f.t==="bool")return `<label><span><input type="checkbox" name="${f.name}" ${(row?val:true)?"checked":""}> ${f.label}</span></label>`;
+   if(f.t==="area")return `<label>${f.label}<textarea name="${f.name}">${esc(val||"")}</textarea></label>`;
+   if(f.t==="sel")return `<label>${f.label}<select name="${f.name}" ${f.req?"required":""}><option value="">—</option>${srcs[f.src].filter(o=>!(row&&f.src===C.table&&o.id===row.id)).map(o=>`<option value="${o.id}" ${val===o.id?"selected":""}>${esc(o.name_ar)}</option>`).join("")}</select></label>`;
+   if(f.t==="enum")return `<label>${f.label}<select name="${f.name}">${f.opts.map(o=>`<option ${val===o?"selected":""}>${o}</option>`).join("")}</select></label>`;
+   const dir=["slug","code","num","int"].includes(f.t)?' dir="ltr"':"";
+   return `<label>${f.label}<input type="text" name="${f.name}" value="${esc(val??"")}" ${f.req?"required":""}${dir}${f.t==="slug"?' pattern="[a-z0-9]+(-[a-z0-9]+)*"':""}></label>`}).join("")
+  +(C.items?`<fieldset><legend>منتجات الباقة</legend>${prods.map(p=>`<label><span><input type="checkbox" name="bi" value="${p.id}" ${sel.has(p.id)?"checked":""}> ${esc(p.name_ar)}</span></label>`).join("")||"لا توجد منتجات"}</fieldset>`:"")
+  +`<div class="btns"><button class="btn">حفظ</button><a class="btn ghost" href="#/admin/${sec}">إلغاء</a></div></form>`}
+ return `<h2>${C.title}</h2><table class="t"><tbody>${(data||[]).map(r=>`<tr><td>${esc(r[C.label])}</td><td>${r.status?stAr(r.status):(r.is_active===false?"موقوف":"")}</td><td><a class="btn sm ghost" href="#/admin/${sec}?id=${r.id}">تعديل</a> <button class="btn sm ghost" data-crdel="${r.id}">حذف</button></td></tr>`).join("")||'<tr><td>لا يوجد شيء بعد</td></tr>'}</tbody></table><p><a class="btn sm" href="#/admin/${sec}?id=new">+ إضافة</a></p>${form}`;
+}
+function bindCrud(sec){
+ const C=CRUD[sec];if(!C)return;
+ document.querySelectorAll("[data-crdel]").forEach(b=>b.onclick=async()=>{if(!confirm("حذف هذا العنصر؟"))return;const {error}=await sb.from(C.table).delete().eq("id",b.dataset.crdel);toast(error?em(error):"تم الحذف",!!error);await loadBase();route()});
+ const f=$("#crf");if(!f)return;
+ f.onsubmit=async e=>{e.preventDefault();const row={};
+  for(const x of C.f){const el=f.elements[x.name];if(!el)continue;let v=x.t==="bool"?el.checked:el.value;
+   if(x.t==="int"||x.t==="num")v=v===""?null:Number(v);else if(v==="")v=null;if(x.t==="code"&&v)v=v.toUpperCase();row[x.name]=v}
+  if(sec==="coupons"&&row.per_user_limit==null)row.per_user_limit=1;
+  const id=f.dataset.id;let r=id?await sb.from(C.table).update(row).eq("id",id).select("id").single():await sb.from(C.table).insert(row).select("id").single();
+  if(r.error)return toast(em(r.error),1);
+  if(C.items){const bid=r.data.id;await sb.from("bundle_items").delete().eq("bundle_id",bid);const ps=[...f.querySelectorAll('[name=bi]:checked')].map(x=>({bundle_id:bid,product_id:x.value}));if(ps.length){const ir=await sb.from("bundle_items").insert(ps);if(ir.error)return toast(em(ir.error),1)}}
+  toast("تم الحفظ");await loadBase();location.hash="#/admin/"+sec}
+}
+async function settingsView(){
+ const {data}=await sb.from("site_settings").select("*").order("key");
+ return `<h2>إعدادات الموقع</h2>${(data||[]).map(r=>`<form class="form" data-skey="${esc(r.key)}"><label><b dir="ltr">${esc(r.key)}</b><textarea dir="ltr" rows="4">${esc(JSON.stringify(r.value,null,1))}</textarea></label><button class="btn sm">حفظ</button></form>`).join("")}<div class="notice">الدفع الإلكتروني لا يُفعَّل من هنا؛ يتطلب مسار دفع قانونياً وربطاً برمجياً.</div>`}
+function bindSettings(){document.querySelectorAll("[data-skey]").forEach(f=>f.onsubmit=async e=>{e.preventDefault();let v;try{v=JSON.parse(f.querySelector("textarea").value)}catch(x){return toast("JSON غير صالح",1)}
+ const {error}=await sb.from("site_settings").update({value:v,updated_at:new Date().toISOString()}).eq("key",f.dataset.skey);toast(error?em(error):"تم الحفظ",!!error)})}
 async function AdminProduct(id){
  if(!isAdmin())return layout('<div class="page wrap"><div class="empty"><b>للإدارة فقط</b></div></div>');
  let p={status:"draft",product_type:"file",currency:"SAR"},file=null;
@@ -228,6 +285,7 @@ async function route(){
   if(k==="")html=await Home();
   else if(k==="catalog"){html=await Catalog(q);bind=bindCatalog}
   else if(k==="product"){html=await Product(seg[1]);bind=()=>bindProduct(seg[1])}
+  else if(k==="bundles"){html=await Bundles();bind=bindBundles}
   else if(k==="cart"){html=await Cart();bind=bindCart}
   else if(k==="checkout"){html=await Checkout();bind=bindCheckout}
   else if(k==="order"){html=await Order(seg[1])}
