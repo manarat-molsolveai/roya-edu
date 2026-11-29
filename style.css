@@ -76,3 +76,4 @@ details{background:#fff;border:1px solid var(--bd);border-radius:14px;padding:12
 .btn.ghost{background:#fff;color:var(--teal);border:1px solid var(--teal)}.cover.big{min-height:300px;border-radius:16px}.price s{color:var(--muted);font-size:.8em}.price.big{font-size:26px}
 select,input[type=password],input[type=file]{font:inherit;padding:10px;border:1px solid var(--bd);border-radius:10px;background:#fff;width:100%}
 :focus-visible{outline:3px solid var(--indigo);outline-offset:2px}pre{background:#fff;border:1px solid var(--bd);padding:12px;border-radius:10px;overflow:auto}
+main>.page{padding-top:24px;padding-bottom:40px}.btns{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:14px 0}
